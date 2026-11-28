@@ -1,33 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:paddingStart="4dp"
-    android:paddingEnd="4dp"
-    android:paddingTop="3dp"
-    android:paddingBottom="3dp">
+    android:layout_height="wrap_content">
 
     <LinearLayout
+        android:id="@+id/photon_preference_card"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:minHeight="68dp"
+        android:minHeight="64dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:duplicateParentState="true"
         android:paddingStart="16dp"
         android:paddingEnd="12dp"
-        android:paddingTop="12dp"
-        android:paddingBottom="12dp"
-        android:background="@drawable/vcamera_setting_card">
+        android:paddingTop="10dp"
+        android:paddingBottom="10dp"
+        android:background="@drawable/photon_setting_card">
 
         <ImageView
             android:id="@android:id/icon"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
             android:layout_marginEnd="12dp"
             android:contentDescription="@null"
             android:scaleType="centerInside"
-            android:tint="#B3FFFFFF" />
+            android:tint="#99FFFFFF" />
 
         <LinearLayout
             android:layout_width="0dp"
@@ -50,7 +47,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"
-                android:textColor="#B3FFFFFF"
+                android:textColor="#99FFFFFF"
                 android:textSize="13sp"
                 android:fontFamily="sans-serif"
                 android:lineSpacingExtra="1dp" />
@@ -60,18 +57,18 @@
             android:id="@android:id/widget_frame"
             android:layout_width="wrap_content"
             android:layout_height="match_parent"
-            android:minWidth="28dp"
+            android:minWidth="24dp"
             android:gravity="center_vertical|end"
             android:paddingStart="6dp" />
     </LinearLayout>
 
     <View
-        android:id="@+id/vcamera_preference_divider"
+        android:id="@+id/photon_preference_divider"
         android:layout_width="match_parent"
         android:layout_height="1dp"
         android:layout_gravity="bottom"
-        android:layout_marginStart="20dp"
-        android:layout_marginEnd="20dp"
-        android:background="#FF303030"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="16dp"
+        android:background="#1AFFFFFF"
         android:visibility="gone" />
 </FrameLayout>

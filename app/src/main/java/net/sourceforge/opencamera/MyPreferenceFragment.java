@@ -96,10 +96,10 @@ public class MyPreferenceFragment extends PreferenceFragment implements OnShared
     private final HashSet<AlertDialog> dialogs = new HashSet<>();
 
     /**
-     * Apply the VCamera-inspired card rows while retaining native Preference
+     * Apply Photon Camera-style preference rows while retaining native Preference
      * objects and their existing keys, dialogs, dependencies and listeners.
      */
-    private void applyReferencePreferenceLayouts(PreferenceGroup group) {
+    private void applyPhotonPreferenceLayouts(PreferenceGroup group) {
         if( group == null )
             return;
 
@@ -107,33 +107,33 @@ public class MyPreferenceFragment extends PreferenceFragment implements OnShared
             Preference preference = group.getPreference(i);
 
             if( preference instanceof PreferenceCategory ) {
-                preference.setLayoutResource(R.layout.vcamera_preference_category);
+                preference.setLayoutResource(R.layout.photon_preference_category);
             }
             else {
-                preference.setLayoutResource(R.layout.vcamera_preference_row);
+                preference.setLayoutResource(R.layout.photon_preference_row);
                 if( !(preference instanceof TwoStatePreference) ) {
-                    preference.setWidgetLayoutResource(R.layout.vcamera_preference_arrow);
+                    preference.setWidgetLayoutResource(R.layout.photon_preference_arrow);
                 }
             }
 
             if( preference instanceof PreferenceGroup ) {
-                applyReferencePreferenceLayouts((PreferenceGroup)preference);
+                applyPhotonPreferenceLayouts((PreferenceGroup)preference);
             }
         }
     }
 
-    private int settingsDp(float value) {
+    private int photonSettingsDp(float value) {
         return (int)(value * getResources().getDisplayMetrics().density + 0.5f);
     }
 
     /**
-     * VCamera groups related settings into a single rounded surface. The
+     * Photon Camera groups related settings into a single rounded surface. The
      * platform Preference adapter flattens PreferenceCategory children, so
      * derive each visible row's position from that adapter and shape the first,
      * middle and last rows without changing any Preference behavior.
      */
-    private GradientDrawable createReferenceCardShape(int variant, int color) {
-        float radius = settingsDp(18);
+    private GradientDrawable createPhotonCardShape(int variant, int color) {
+        float radius = photonSettingsDp(12);
         float topLeft = (variant == 0 || variant == 1) ? radius : 0.0f;
         float topRight = topLeft;
         float bottomLeft = (variant == 0 || variant == 3) ? radius : 0.0f;
@@ -147,16 +147,16 @@ public class MyPreferenceFragment extends PreferenceFragment implements OnShared
         return drawable;
     }
 
-    private StateListDrawable createReferenceCardBackground(int variant) {
+    private StateListDrawable createPhotonCardBackground(int variant) {
         StateListDrawable background = new StateListDrawable();
         background.addState(new int[] { android.R.attr.state_pressed },
-                createReferenceCardShape(variant, Color.rgb(45, 45, 45)));
+                createPhotonCardShape(variant, Color.rgb(45, 45, 45)));
         background.addState(new int[] {},
-                createReferenceCardShape(variant, Color.rgb(26, 26, 26)));
+                createPhotonCardShape(variant, Color.rgb(33, 33, 33)));
         return background;
     }
 
-    private void installReferenceCardGrouping(final ListView listView) {
+    private void installPhotonCardGrouping(final ListView listView) {
         listView.getViewTreeObserver().addOnGlobalLayoutListener(
                 new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
                     @Override
@@ -185,20 +185,18 @@ public class MyPreferenceFragment extends PreferenceFragment implements OnShared
 
                             // 0 = single row, 1 = first, 2 = middle, 3 = last.
                             int variant = groupStart && groupEnd ? 0 : groupStart ? 1 : groupEnd ? 3 : 2;
-                            String styleTag = "vcamera_card_" + variant;
-                            if( !styleTag.equals(row.getTag(R.id.vcamera_preference_divider)) ) {
-                                int topPadding = (variant == 0 || variant == 1) ? settingsDp(3) : 0;
-                                int bottomPadding = (variant == 0 || variant == 3) ? settingsDp(3) : 0;
-                                row.setPadding(settingsDp(4), topPadding, settingsDp(4), bottomPadding);
+                            String styleTag = "photon_card_" + variant;
+                            if( !styleTag.equals(row.getTag(R.id.photon_preference_divider)) ) {
+                                row.setPadding(0, 0, 0, 0);
 
                                 if( row instanceof ViewGroup && ((ViewGroup)row).getChildCount() > 0 ) {
                                     View card = ((ViewGroup)row).getChildAt(0);
-                                    card.setBackgroundDrawable(createReferenceCardBackground(variant));
+                                    card.setBackgroundDrawable(createPhotonCardBackground(variant));
                                 }
-                                row.setTag(R.id.vcamera_preference_divider, styleTag);
+                                row.setTag(R.id.photon_preference_divider, styleTag);
                             }
 
-                            View divider = row.findViewById(R.id.vcamera_preference_divider);
+                            View divider = row.findViewById(R.id.photon_preference_divider);
                             if( divider != null )
                                 divider.setVisibility(groupEnd ? View.GONE : View.VISIBLE);
                         }
@@ -224,10 +222,10 @@ public class MyPreferenceFragment extends PreferenceFragment implements OnShared
             listView.setDivider(new ColorDrawable(Color.TRANSPARENT));
             listView.setDividerHeight(0);
             listView.setSelector(new ColorDrawable(Color.TRANSPARENT));
-            listView.setPadding(settingsDp(8), settingsDp(2), settingsDp(8), settingsDp(24));
+            listView.setPadding(photonSettingsDp(16), photonSettingsDp(8), photonSettingsDp(16), photonSettingsDp(24));
             listView.setClipToPadding(false);
             listView.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
-            installReferenceCardGrouping(listView);
+            installPhotonCardGrouping(listView);
         }
 
         LinearLayout root = new LinearLayout(getActivity());
@@ -237,17 +235,18 @@ public class MyPreferenceFragment extends PreferenceFragment implements OnShared
         LinearLayout header = new LinearLayout(getActivity());
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(settingsDp(2), 0, settingsDp(16), 0);
+        header.setPadding(0, 0, photonSettingsDp(16), 0);
         header.setBackgroundColor(Color.rgb(13, 13, 13));
 
         TextView back = new TextView(getActivity());
         back.setText("\u2190");
         back.setTextColor(Color.WHITE);
-        back.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
+        back.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
         back.setGravity(Gravity.CENTER);
         back.setContentDescription("Back");
         back.setBackgroundResource(android.R.drawable.list_selector_background);
-        header.addView(back, new LinearLayout.LayoutParams(settingsDp(48), ViewGroup.LayoutParams.MATCH_PARENT));
+        header.addView(back, new LinearLayout.LayoutParams(
+                photonSettingsDp(48), ViewGroup.LayoutParams.MATCH_PARENT));
         back.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View view) {
@@ -263,11 +262,11 @@ public class MyPreferenceFragment extends PreferenceFragment implements OnShared
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         title.setGravity(Gravity.CENTER_VERTICAL);
-        title.setPadding(settingsDp(8), 0, 0, 0);
+        title.setPadding(photonSettingsDp(4), 0, 0, 0);
         header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.0f));
 
         root.addView(header, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, settingsDp(56)));
+                ViewGroup.LayoutParams.MATCH_PARENT, photonSettingsDp(64)));
 
         if( preferenceList != null ) {
             root.addView(preferenceList, new LinearLayout.LayoutParams(
@@ -282,7 +281,7 @@ public class MyPreferenceFragment extends PreferenceFragment implements OnShared
             Log.d(TAG, "onCreate");
         super.onCreate(savedInstanceState);
         addPreferencesFromResource(R.xml.preferences);
-        applyReferencePreferenceLayouts(getPreferenceScreen());
+        applyPhotonPreferenceLayouts(getPreferenceScreen());
 
         final Bundle bundle = getArguments();
         this.cameraId = bundle.getInt("cameraId");
