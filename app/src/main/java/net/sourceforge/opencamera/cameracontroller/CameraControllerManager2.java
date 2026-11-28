@@ -48,6 +48,11 @@ public class CameraControllerManager2 extends CameraControllerManager {
      */
     static synchronized String [] getAllCameraIds(CameraManager manager) throws CameraAccessException {
         String [] official = manager.getCameraIdList();
+        // Android 10+ explicitly restricts physical IDs that are absent from getCameraIdList()
+        // to use inside their parent logical camera. They can be inspected for lens metadata,
+        // but must never be appended here or passed to openCamera() as standalone devices.
+        if( Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q )
+            return official;
         if( extra_camera_ids == null ) {
             List<String> official_list = Arrays.asList(official);
             Set<String> physical_only_ids = new HashSet<>();
