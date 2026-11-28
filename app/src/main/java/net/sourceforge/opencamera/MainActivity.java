@@ -315,6 +315,7 @@ public class MainActivity extends Activity {
                 .putBoolean(PreferenceKeys.ShowTimePreferenceKey, false)
                 .putBoolean(PreferenceKeys.ShowFreeMemoryPreferenceKey, false)
                 .putBoolean(PreferenceKeys.ShowISOPreferenceKey, false)
+                .putBoolean(PreferenceKeys.ShowZoomPreferenceKey, false)
                 .apply();
         applicationInterface = new MyApplicationInterface(this, savedInstanceState);
         if( MyDebug.LOG )
@@ -5858,6 +5859,8 @@ public class MainActivity extends Activity {
         private static final float VIDEO_CENTER_FRACTION = 0.772f;
         private static final float SHUTTER_CENTER_FRACTION = 0.850f;
         private static final float SIDE_CONTROLS_CENTER_FRACTION = 0.856f;
+        private static final float ZOOM_WIDTH_FRACTION = 0.445f;
+        private static final float PORTRAIT_PREVIEW_HEIGHT_PER_WIDTH = 16.0f / 9.0f;
         private static final int COLOR_TEAL = 0xFF00CDC6;
         private final TextView[] zoomLabels = new TextView[3];
         private final float[] zoomTargets = new float[] {0.5f, 1.0f, 2.0f};
@@ -5918,20 +5921,31 @@ public class MainActivity extends Activity {
                 return;
 
             int previewTop = Math.round(height * PREVIEW_TOP_FRACTION);
-            int previewBottom = Math.round(height * PREVIEW_BOTTOM_FRACTION);
+            // The live camera surface must occupy the entire screen width. Give it an
+            // exact 9:16 portrait viewport instead of letting camera aspect-ratio
+            // measurement shrink the surface and leave an empty strip on the right.
+            int previewHeight = Math.round(width * PORTRAIT_PREVIEW_HEIGHT_PER_WIDTH);
+            int previewBottom = Math.max(0, height - previewTop - previewHeight);
 
             View previewView = MainActivity.this.findViewById(R.id.preview);
             if( previewView != null ) {
                 RelativeLayout.LayoutParams params =
                         (RelativeLayout.LayoutParams)previewView.getLayoutParams();
-                params.setMargins(0, previewTop, 0, previewBottom);
+                params.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                params.height = previewHeight;
+                params.setMargins(0, previewTop, 0, 0);
+                params.addRule(RelativeLayout.ALIGN_PARENT_TOP, RelativeLayout.TRUE);
+                params.addRule(RelativeLayout.ALIGN_PARENT_LEFT, RelativeLayout.TRUE);
                 previewView.setLayoutParams(params);
             }
 
             if( previewGrid != null ) {
                 FrameLayout.LayoutParams params =
                         (FrameLayout.LayoutParams)previewGrid.getLayoutParams();
-                params.setMargins(0, previewTop, 0, previewBottom);
+                params.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                params.height = previewHeight;
+                params.gravity = Gravity.TOP | Gravity.LEFT;
+                params.setMargins(0, previewTop, 0, 0);
                 previewGrid.setLayoutParams(params);
             }
 
@@ -5957,9 +5971,16 @@ public class MainActivity extends Activity {
                 bottomBar.setLayoutParams(params);
             }
 
-            setVerticalCenterFromTop(zoomRow, height, ZOOM_CENTER_FRACTION, dp(44));
+            if( zoomRow != null ) {
+                FrameLayout.LayoutParams params =
+                        (FrameLayout.LayoutParams)zoomRow.getLayoutParams();
+                params.width = Math.round(width * ZOOM_WIDTH_FRACTION);
+                params.height = dp(36);
+                params.bottomMargin = height - Math.round(height * ZOOM_CENTER_FRACTION) - dp(18);
+                zoomRow.setLayoutParams(params);
+            }
             setVerticalCenterFromTop(videoBadge, height, VIDEO_CENTER_FRACTION, dp(30));
-            setVerticalCenterFromTop(shutterButton, height, SHUTTER_CENTER_FRACTION, dp(82));
+            setVerticalCenterFromTop(shutterButton, height, SHUTTER_CENTER_FRACTION, dp(68));
             setVerticalCenterFromTop(galleryButton, height, SIDE_CONTROLS_CENTER_FRACTION, dp(52));
             setVerticalCenterFromTop(switchCameraButton, height, SIDE_CONTROLS_CENTER_FRACTION, dp(52));
         }
@@ -6150,7 +6171,7 @@ public class MainActivity extends Activity {
             TextView label = new TextView(MainActivity.this);
             label.setText(text);
             label.setTextColor(Color.WHITE);
-            label.setTextSize(15);
+            label.setTextSize(14);
             label.setGravity(Gravity.CENTER);
             label.setIncludeFontPadding(false);
             return label;
@@ -6160,19 +6181,21 @@ public class MainActivity extends Activity {
             zoomRow = new LinearLayout(MainActivity.this);
             zoomRow.setOrientation(LinearLayout.HORIZONTAL);
             zoomRow.setGravity(Gravity.CENTER);
-            zoomRow.setPadding(dp(4), dp(3), dp(4), dp(3));
-            zoomRow.setBackgroundDrawable(roundedBackground(0x66000000, 28));
+            zoomRow.setPadding(dp(2), dp(2), dp(2), dp(2));
+            zoomRow.setBackgroundDrawable(roundedBackground(0x88000000, 20));
 
-            ImageButton macro = imageButton(R.drawable.baseline_filter_vintage_white_48, "Macro lens");
-            macro.setPadding(dp(8), dp(8), dp(8), dp(8));
-            zoomRow.addView(macro, new LinearLayout.LayoutParams(dp(46), dp(38)));
+            ImageButton macro = imageButton(R.drawable.ic_macro_plant_white, "Macro lens");
+            macro.setPadding(dp(14), dp(7), dp(14), dp(7));
+            zoomRow.addView(macro, new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.MATCH_PARENT, 1.0f));
 
             String[] labels = new String[] {"0.5", "1x", "2"};
             for( int i = 0; i < labels.length; i++ ) {
                 final int index = i;
                 TextView label = zoomLabel(labels[i]);
                 zoomLabels[i] = label;
-                zoomRow.addView(label, new LinearLayout.LayoutParams(dp(i == 1 ? 52 : 49), dp(38)));
+                zoomRow.addView(label, new LinearLayout.LayoutParams(0,
+                        ViewGroup.LayoutParams.MATCH_PARENT, 1.0f));
                 label.setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View view) {
                         setZoom(zoomTargets[index]);
@@ -6181,8 +6204,8 @@ public class MainActivity extends Activity {
             }
 
             FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(44),
-                    Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+                    Math.round(getResources().getDisplayMetrics().widthPixels * ZOOM_WIDTH_FRACTION),
+                    dp(36), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
             params.bottomMargin = dp(277);
             addView(zoomRow, params);
             updateZoomSelection();
@@ -6207,7 +6230,9 @@ public class MainActivity extends Activity {
                     continue;
                 boolean active = i == selected;
                 zoomLabels[i].setTextColor(active ? COLOR_TEAL : Color.WHITE);
-                zoomLabels[i].setBackgroundDrawable(active ? roundedBackground(0x4430D0C8, 22) : null);
+                zoomLabels[i].setTypeface(Typeface.create(Typeface.DEFAULT,
+                        active ? Typeface.BOLD : Typeface.NORMAL));
+                zoomLabels[i].setBackgroundDrawable(active ? roundedBackground(0x5530D0C8, 18) : null);
             }
         }
 
@@ -6292,20 +6317,20 @@ public class MainActivity extends Activity {
                     float cx = getWidth() / 2.0f;
                     float cy = getHeight() / 2.0f;
                     paint.setStyle(Paint.Style.STROKE);
-                    paint.setStrokeWidth(dp(3));
+                    paint.setStrokeWidth(dp(2.5f));
                     paint.setColor(Color.WHITE);
-                    canvas.drawCircle(cx, cy, dp(38), paint);
+                    canvas.drawCircle(cx, cy, dp(31), paint);
                     paint.setStyle(Paint.Style.FILL);
                     paint.setColor(Color.WHITE);
-                    canvas.drawCircle(cx, cy, dp(29), paint);
+                    canvas.drawCircle(cx, cy, dp(24), paint);
                     paint.setColor(Color.rgb(220, 48, 43));
-                    canvas.drawCircle(cx, cy, dp(15), paint);
+                    canvas.drawCircle(cx, cy, dp(14), paint);
                 }
             };
             View shutter = shutterButton;
             shutter.setContentDescription("Start or stop video recording");
             shutter.setFocusable(true);
-            FrameLayout.LayoutParams shutterParams = new FrameLayout.LayoutParams(dp(82), dp(82),
+            FrameLayout.LayoutParams shutterParams = new FrameLayout.LayoutParams(dp(68), dp(68),
                     Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
             shutterParams.bottomMargin = dp(90);
             addView(shutter, shutterParams);
