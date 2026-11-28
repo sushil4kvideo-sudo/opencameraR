@@ -5842,7 +5842,7 @@ public class MainActivity extends Activity {
     private class ScreenshotCameraUI extends FrameLayout {
         private static final int PREVIEW_TOP_DP = 122;
         private static final int PREVIEW_BOTTOM_DP = 70;
-        private static final int COLOR_TEAL = Color.rgb(0, 205, 198);
+        private static final int COLOR_TEAL = 0xFF00CDC6;
         private final TextView[] zoomLabels = new TextView[3];
         private final float[] zoomTargets = new float[] {0.5f, 1.0f, 2.0f};
         private ImageButton microphoneButton;
@@ -5981,7 +5981,7 @@ public class MainActivity extends Activity {
             ratio.setIncludeFontPadding(false);
             GradientDrawable ratioBorder = roundedBackground(Color.TRANSPARENT, 6);
             ratioBorder.setStroke(dp(2), Color.WHITE);
-            ratio.setBackground(ratioBorder);
+            ratio.setBackgroundDrawable(ratioBorder);
             ratioCell.addView(ratio, new FrameLayout.LayoutParams(dp(40), dp(34), Gravity.CENTER));
             controls.addView(ratioCell, new LinearLayout.LayoutParams(0, dp(48), 1.0f));
 
@@ -6045,7 +6045,7 @@ public class MainActivity extends Activity {
             video.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
             video.setGravity(Gravity.CENTER);
             video.setIncludeFontPadding(false);
-            video.setBackground(roundedBackground(0x77505050, 22));
+            video.setBackgroundDrawable(roundedBackground(0x77505050, 22));
             FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(98), dp(36),
                     Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
             params.bottomMargin = dp(200);
@@ -6067,7 +6067,7 @@ public class MainActivity extends Activity {
             zoomRow.setOrientation(LinearLayout.HORIZONTAL);
             zoomRow.setGravity(Gravity.CENTER);
             zoomRow.setPadding(dp(4), dp(3), dp(4), dp(3));
-            zoomRow.setBackground(roundedBackground(0x66000000, 28));
+            zoomRow.setBackgroundDrawable(roundedBackground(0x66000000, 28));
 
             ImageButton macro = imageButton(R.drawable.baseline_filter_vintage_white_48, "Macro lens");
             macro.setPadding(dp(8), dp(8), dp(8), dp(8));
@@ -6113,7 +6113,7 @@ public class MainActivity extends Activity {
                     continue;
                 boolean active = i == selected;
                 zoomLabels[i].setTextColor(active ? COLOR_TEAL : Color.WHITE);
-                zoomLabels[i].setBackground(active ? roundedBackground(0x4430D0C8, 22) : null);
+                zoomLabels[i].setBackgroundDrawable(active ? roundedBackground(0x4430D0C8, 22) : null);
             }
         }
 
@@ -6147,7 +6147,7 @@ public class MainActivity extends Activity {
                 galleryButton.setImageBitmap(thumbnail);
                 galleryButton.setScaleType(ImageView.ScaleType.CENTER_CROP);
                 galleryButton.setPadding(0, 0, 0, 0);
-                galleryButton.setBackground(roundedBackground(Color.BLACK, 26));
+                galleryButton.setBackgroundDrawable(roundedBackground(Color.BLACK, 26));
                 if( Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP )
                     galleryButton.setClipToOutline(true);
             }
@@ -6157,7 +6157,7 @@ public class MainActivity extends Activity {
                 galleryButton.setImageResource(R.drawable.baseline_photo_library_white_48);
                 galleryButton.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
                 galleryButton.setPadding(dp(12), dp(12), dp(12), dp(12));
-                galleryButton.setBackground(roundedBackground(0x88000000, 30));
+                galleryButton.setBackgroundDrawable(roundedBackground(0x88000000, 30));
             }
         }
 
