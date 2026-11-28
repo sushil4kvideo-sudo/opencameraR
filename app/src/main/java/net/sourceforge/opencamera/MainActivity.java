@@ -2464,6 +2464,8 @@ public class MainActivity extends Activity {
     public void openSettings() {
         if( MyDebug.LOG )
             Log.d(TAG, "openSettings");
+        if( screenshotCameraUI != null )
+            screenshotCameraUI.setVisibility(View.GONE);
         closePopup();
         preview.cancelTimer(); // best to cancel any timer, in case we take a photo while settings window is open, or when changing settings
         preview.cancelRepeat(); // similarly cancel the auto-repeat mode!
@@ -2964,6 +2966,12 @@ public class MainActivity extends Activity {
             Log.d(TAG, "close settings");
         setWindowFlagsForCamera();
         showPreview(true);
+        if( screenshotCameraUI != null ) {
+            screenshotCameraUI.setVisibility(View.VISIBLE);
+            screenshotCameraUI.enforceLegacyControlsHidden();
+            screenshotCameraUI.updateZoomSelection();
+            screenshotCameraUI.updateGalleryThumbnail();
+        }
 
         preferencesListener.stopListening();
 
@@ -3628,6 +3636,8 @@ public class MainActivity extends Activity {
         // workaround for setImageResource also resetting padding, Android bug
         galleryButton.setPadding(left, top, right, bottom);
         gallery_bitmap = null;
+        if( screenshotCameraUI != null )
+            screenshotCameraUI.updateGalleryThumbnail();
     }
 
     /** Shows a thumbnail for the gallery icon.
@@ -3647,6 +3657,8 @@ public class MainActivity extends Activity {
         ImageButton galleryButton = this.findViewById(R.id.gallery);
         galleryButton.setImageBitmap(thumbnail);
         gallery_bitmap = thumbnail;
+        if( screenshotCameraUI != null )
+            screenshotCameraUI.updateGalleryThumbnail();
     }
 
     /** Updates the gallery icon by searching for the most recent photo.
@@ -5834,6 +5846,7 @@ public class MainActivity extends Activity {
         private final TextView[] zoomLabels = new TextView[3];
         private final float[] zoomTargets = new float[] {0.5f, 1.0f, 2.0f};
         private ImageButton microphoneButton;
+        private ImageButton galleryButton;
 
         ScreenshotCameraUI() {
             super(MainActivity.this);
@@ -5849,6 +5862,7 @@ public class MainActivity extends Activity {
             addZoomSelector();
             addVideoBadge();
             addBottomControls();
+            updateGalleryThumbnail();
 
             enforceLegacyControlsHidden();
 
@@ -6125,15 +6139,37 @@ public class MainActivity extends Activity {
             return button;
         }
 
+        void updateGalleryThumbnail() {
+            if( galleryButton == null )
+                return;
+            Bitmap thumbnail = MainActivity.this.gallery_bitmap;
+            if( thumbnail != null ) {
+                galleryButton.setImageBitmap(thumbnail);
+                galleryButton.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                galleryButton.setPadding(0, 0, 0, 0);
+                galleryButton.setBackground(roundedBackground(Color.BLACK, 26));
+                if( Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP )
+                    galleryButton.setClipToOutline(true);
+            }
+            else {
+                if( Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP )
+                    galleryButton.setClipToOutline(false);
+                galleryButton.setImageResource(R.drawable.baseline_photo_library_white_48);
+                galleryButton.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+                galleryButton.setPadding(dp(12), dp(12), dp(12), dp(12));
+                galleryButton.setBackground(roundedBackground(0x88000000, 30));
+            }
+        }
+
         private void addBottomControls() {
-            ImageButton gallery = circularIconButton(
+            galleryButton = circularIconButton(
                     R.drawable.baseline_photo_library_white_48, "Open gallery");
             FrameLayout.LayoutParams galleryParams = new FrameLayout.LayoutParams(dp(52), dp(52),
                     Gravity.BOTTOM | Gravity.LEFT);
             galleryParams.leftMargin = dp(55);
             galleryParams.bottomMargin = dp(105);
-            addView(gallery, galleryParams);
-            gallery.setOnClickListener(new View.OnClickListener() {
+            addView(galleryButton, galleryParams);
+            galleryButton.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View view) {
                     MainActivity.this.clickedGallery(MainActivity.this.findViewById(R.id.gallery));
                 }
