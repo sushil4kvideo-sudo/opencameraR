@@ -218,7 +218,7 @@ public class MyPreferenceFragment extends PreferenceFragment implements OnShared
                 listView = (ListView)list;
         }
         if( listView != null ) {
-            listView.setBackgroundColor(Color.rgb(13, 13, 13));
+            listView.setBackgroundColor(Color.rgb(21, 21, 21));
             listView.setDivider(new ColorDrawable(Color.TRANSPARENT));
             listView.setDividerHeight(0);
             listView.setSelector(new ColorDrawable(Color.TRANSPARENT));
@@ -230,13 +230,13 @@ public class MyPreferenceFragment extends PreferenceFragment implements OnShared
 
         LinearLayout root = new LinearLayout(getActivity());
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.rgb(13, 13, 13));
+        root.setBackgroundColor(Color.rgb(21, 21, 21));
 
         LinearLayout header = new LinearLayout(getActivity());
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(0, 0, photonSettingsDp(16), 0);
-        header.setBackgroundColor(Color.rgb(13, 13, 13));
+        header.setBackgroundColor(Color.rgb(21, 21, 21));
 
         TextView back = new TextView(getActivity());
         back.setText("\u2190");
