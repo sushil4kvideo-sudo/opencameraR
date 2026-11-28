@@ -8,11 +8,16 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
 
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+
+      - name: Install legacy RenderScript runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libncurses5
 
       - name: Set up JDK 17 for Android SDK tools
         uses: actions/setup-java@v4
