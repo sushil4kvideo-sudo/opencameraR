@@ -150,7 +150,9 @@ public class CameraControllerManager2 extends CameraControllerManager {
                 for (String physicalId : parent.getPhysicalCameraIds()) {
                     try {
                         CameraCharacteristics physical = manager.getCameraCharacteristics(physicalId);
-                        if (isBackFacing(physical) && isUltraWide(physical)) {
+                        Integer physicalFacing = physical.get(CameraCharacteristics.LENS_FACING);
+                        if ((physicalFacing == null || physicalFacing == CameraMetadata.LENS_FACING_BACK)
+                                && isUltraWide(physical)) {
                             entries.add(new CameraIdEntry(entry.cameraId, physicalId, true));
                             foundPhysicalUltraWide = true;
                             if (MyDebug.LOG)
@@ -244,21 +246,25 @@ public class CameraControllerManager2 extends CameraControllerManager {
             CameraIdEntry entry = getAllCameraEntries(manager)[cameraId];
             CameraCharacteristics characteristics = manager.getCameraCharacteristics(
                     entry.physicalCameraId != null ? entry.physicalCameraId : entry.cameraId);
-            switch( characteristics.get(CameraCharacteristics.LENS_FACING) ) {
-                case CameraMetadata.LENS_FACING_FRONT:
-                    return CameraController.Facing.FACING_FRONT;
-                case CameraMetadata.LENS_FACING_BACK:
-                    return CameraController.Facing.FACING_BACK;
-                case CameraMetadata.LENS_FACING_EXTERNAL:
-                    return CameraController.Facing.FACING_EXTERNAL;
+            Integer facing = characteristics.get(CameraCharacteristics.LENS_FACING);
+            // Some vendors omit LENS_FACING from the physical child metadata; inherit it from the parent.
+            if (facing == null && entry.physicalCameraId != null) {
+                characteristics = manager.getCameraCharacteristics(entry.cameraId);
+                facing = characteristics.get(CameraCharacteristics.LENS_FACING);
             }
-            Log.e(TAG, "unknown camera_facing: " + characteristics.get(CameraCharacteristics.LENS_FACING));
+            if (facing != null) {
+                switch (facing) {
+                    case CameraMetadata.LENS_FACING_FRONT:
+                        return CameraController.Facing.FACING_FRONT;
+                    case CameraMetadata.LENS_FACING_BACK:
+                        return CameraController.Facing.FACING_BACK;
+                    case CameraMetadata.LENS_FACING_EXTERNAL:
+                        return CameraController.Facing.FACING_EXTERNAL;
+                }
+            }
+            Log.e(TAG, "unknown camera_facing: " + facing);
         }
         catch(Throwable e) {
-            // in theory we should only get CameraAccessException, but Google Play shows we can get a variety of exceptions
-            // from some devices, e.g., AssertionError, IllegalArgumentException, RuntimeException, so just catch everything!
-            // We don't want users to experience a crash just because of buggy camera2 drivers - instead the user can switch
-            // back to old camera API.
             if( MyDebug.LOG )
                 Log.e(TAG, "exception trying to get camera characteristics");
             e.printStackTrace();
@@ -271,10 +277,18 @@ public class CameraControllerManager2 extends CameraControllerManager {
         CameraManager manager = (CameraManager)context.getSystemService(Context.CAMERA_SERVICE);
         String description = null;
         try {
-            String cameraIdS = getAllCameraIds(manager)[cameraId];
-            CameraCharacteristics characteristics = manager.getCameraCharacteristics(cameraIdS);
+            CameraIdEntry entry = getAllCameraEntries(manager)[cameraId];
+            CameraCharacteristics characteristics = manager.getCameraCharacteristics(
+                    entry.physicalCameraId != null ? entry.physicalCameraId : entry.cameraId);
+            Integer facing = characteristics.get(CameraCharacteristics.LENS_FACING);
+            if (facing == null && entry.physicalCameraId != null) {
+                characteristics = manager.getCameraCharacteristics(entry.cameraId);
+                facing = characteristics.get(CameraCharacteristics.LENS_FACING);
+            }
 
-            switch( characteristics.get(CameraCharacteristics.LENS_FACING) ) {
+            if (facing == null)
+                return null;
+            switch (facing) {
                 case CameraMetadata.LENS_FACING_FRONT:
                     description = context.getResources().getString(R.string.front_camera);
                     break;
@@ -289,14 +303,10 @@ public class CameraControllerManager2 extends CameraControllerManager {
                     return null;
             }
 
-            SizeF view_angle = CameraControllerManager2.computeViewAngles(characteristics);
-            if( view_angle.getWidth() > 90.5f ) {
-                // count as ultra-wide
+            if (entry.ultraWide)
                 description += ", " + context.getResources().getString(R.string.ultrawide);
-            }
         }
         catch(Throwable e) {
-            // see note under isFrontFacing() why we catch anything, not just CameraAccessException
             if( MyDebug.LOG )
                 Log.e(TAG, "exception trying to get camera characteristics");
             e.printStackTrace();
@@ -391,8 +401,8 @@ public class CameraControllerManager2 extends CameraControllerManager {
     public boolean allowCamera2Support(int cameraId) {
         CameraManager manager = (CameraManager)context.getSystemService(Context.CAMERA_SERVICE);
         try {
-            String cameraIdS = getAllCameraIds(manager)[cameraId];
-            CameraCharacteristics characteristics = manager.getCameraCharacteristics(cameraIdS);
+            CameraIdEntry entry = getAllCameraEntries(manager)[cameraId];
+            CameraCharacteristics characteristics = manager.getCameraCharacteristics(entry.cameraId);
             //return isHardwareLevelSupported(characteristics, CameraMetadata.INFO_SUPPORTED_HARDWARE_LEVEL_LEGACY);
             return isHardwareLevelSupported(characteristics, CameraMetadata.INFO_SUPPORTED_HARDWARE_LEVEL_LIMITED);
         }
