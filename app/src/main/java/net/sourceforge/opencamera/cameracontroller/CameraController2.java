@@ -75,6 +75,7 @@ public class CameraController2 extends CameraController {
     private final boolean is_samsung_galaxy_s;
 
     private CameraCharacteristics characteristics;
+    private CameraCharacteristics logicalCameraCharacteristics;
     // cached characteristics (use this for values that need to be frequently accessed, e.g., per frame, to improve performance);
     private int characteristics_sensor_orientation;
     private Facing characteristics_facing;
@@ -1849,7 +1850,10 @@ public class CameraController2 extends CameraController {
                         // we should be able to get characteristics at any time, but Google Camera only does so when camera opened - so do so similarly to be safe
                         if( MyDebug.LOG )
                             Log.d(TAG, "try to get camera characteristics");
-                        characteristics = manager.getCameraCharacteristics(physicalCameraIdS != null ? physicalCameraIdS : cameraIdS);
+                        logicalCameraCharacteristics = manager.getCameraCharacteristics(cameraIdS);
+                        characteristics = physicalCameraIdS != null
+                                ? manager.getCameraCharacteristics(physicalCameraIdS)
+                                : logicalCameraCharacteristics;
                         if( MyDebug.LOG )
                             Log.d(TAG, "successfully obtained camera characteristics");
                         // now read cached values
@@ -2357,9 +2361,20 @@ public class CameraController2 extends CameraController {
             }
         }
 
-        float min_zoom = characteristics.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE).getLower();
-        float max_zoom = characteristics.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE).getUpper();
-        camera_features.is_zoom_supported = max_zoom > 0.0f;
+        Range<Float> zoom_ratio_range = characteristics.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE);
+        if( zoom_ratio_range == null && physicalCameraIdS != null && logicalCameraCharacteristics != null ) {
+            // Physical child metadata may omit zoom ratio support; inherit the logical camera's range.
+            zoom_ratio_range = logicalCameraCharacteristics.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE);
+        }
+        Float max_digital_zoom = characteristics.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM);
+        float min_zoom = zoom_ratio_range != null ? zoom_ratio_range.getLower() : 1.0f;
+        float max_zoom = zoom_ratio_range != null ? zoom_ratio_range.getUpper() : (max_digital_zoom != null ? max_digital_zoom : 1.0f);
+        // A separately selected physical lens is already at its optical 1x; do not expose the
+        // logical parent's sub-1x range as a second crop on top of that lens.
+        if( physicalCameraIdS != null )
+            min_zoom = Math.max(1.0f, min_zoom);
+        max_zoom = Math.max(min_zoom, max_zoom);
+        camera_features.is_zoom_supported = max_zoom > min_zoom + 1.0e-3f;
         if( MyDebug.LOG )
             Log.d(TAG, "min_zoom: " + min_zoom);
             Log.d(TAG, "max_zoom: " + max_zoom);
@@ -2367,7 +2382,7 @@ public class CameraController2 extends CameraController {
             // set 20 steps per 2x factor
             final int steps_per_2x_factor = 20;
             //final double scale_factor = Math.pow(2.0, 1.0/(double)steps_per_2x_factor);
-            int n_steps =(int)( (steps_per_2x_factor * Math.log(max_zoom / min_zoom + 1.0e-11)) / Math.log(2.0));
+            int n_steps = Math.max(2, (int)((steps_per_2x_factor * Math.log(max_zoom / min_zoom + 1.0e-11)) / Math.log(2.0)));
             final double scale_factor = Math.pow(max_zoom / min_zoom, 1.0/(double)n_steps);
             if( MyDebug.LOG ) {
                 Log.d(TAG, "n_steps: " + n_steps);
@@ -2378,7 +2393,9 @@ public class CameraController2 extends CameraController {
             double zoom = min_zoom;
 
             // Compute default zoom, i start from 1 since 0 correspond to min_zoom
-            boolean done_default_zoom = false;
+            boolean done_default_zoom = min_zoom >= 1.0f;
+            if( done_default_zoom )
+                camera_settings.default_zoom = 0;
             for(int i=1;i<n_steps-1;i++) {
                 zoom *= scale_factor;
                 camera_features.zoom_ratios.add((int)(zoom*100));
