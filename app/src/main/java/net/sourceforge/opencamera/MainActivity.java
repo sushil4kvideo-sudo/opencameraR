@@ -308,9 +308,7 @@ public class MainActivity extends Activity {
         mainUI = new MainUI(this);
         manualSeekbars = new ManualSeekbars();
         SharedPreferences initialCameraPreferences = PreferenceManager.getDefaultSharedPreferences(this);
-        if( !initialCameraPreferences.contains(PreferenceKeys.IsVideoPreferenceKey) ) {
-            initialCameraPreferences.edit().putBoolean(PreferenceKeys.IsVideoPreferenceKey, true).apply();
-        }
+        initialCameraPreferences.edit().putBoolean(PreferenceKeys.IsVideoPreferenceKey, true).apply();
         applicationInterface = new MyApplicationInterface(this, savedInstanceState);
         if( MyDebug.LOG )
             Log.d(TAG, "onCreate: time after creating application interface: " + (System.currentTimeMillis() - debug_time));
@@ -5959,6 +5957,7 @@ public class MainActivity extends Activity {
                 }
             });
 
+            FrameLayout ratioCell = new FrameLayout(MainActivity.this);
             TextView ratio = new TextView(MainActivity.this);
             ratio.setText("9:16");
             ratio.setTextColor(Color.WHITE);
@@ -5969,7 +5968,8 @@ public class MainActivity extends Activity {
             GradientDrawable ratioBorder = roundedBackground(Color.TRANSPARENT, 6);
             ratioBorder.setStroke(dp(2), Color.WHITE);
             ratio.setBackground(ratioBorder);
-            controls.addView(ratio, new LinearLayout.LayoutParams(dp(40), dp(34)));
+            ratioCell.addView(ratio, new FrameLayout.LayoutParams(dp(40), dp(34), Gravity.CENTER));
+            controls.addView(ratioCell, new LinearLayout.LayoutParams(0, dp(48), 1.0f));
 
             microphoneButton = imageButton(R.drawable.ic_mic_white_48dp, "Toggle recording audio");
             controls.addView(microphoneButton, new LinearLayout.LayoutParams(0, dp(48), 1.0f));
@@ -6160,10 +6160,12 @@ public class MainActivity extends Activity {
                     float cx = getWidth() / 2.0f;
                     float cy = getHeight() / 2.0f;
                     paint.setStyle(Paint.Style.STROKE);
-                    paint.setStrokeWidth(dp(5));
+                    paint.setStrokeWidth(dp(3));
                     paint.setColor(Color.WHITE);
-                    canvas.drawCircle(cx, cy, dp(36), paint);
+                    canvas.drawCircle(cx, cy, dp(38), paint);
                     paint.setStyle(Paint.Style.FILL);
+                    paint.setColor(Color.WHITE);
+                    canvas.drawCircle(cx, cy, dp(29), paint);
                     paint.setColor(Color.rgb(220, 48, 43));
                     canvas.drawCircle(cx, cy, dp(15), paint);
                 }
