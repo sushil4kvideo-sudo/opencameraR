@@ -12,11 +12,14 @@ import android.hardware.camera2.CameraManager;
 import android.hardware.camera2.CameraMetadata;
 import android.os.Build;
 import android.util.Log;
+import android.util.Range;
 import android.util.SizeF;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /** Provides support using Android 5's Camera 2 API
  *  android.hardware.camera2.*.
@@ -31,42 +34,87 @@ public class CameraControllerManager2 extends CameraControllerManager {
         this.context = context;
     }
 
-    /** Cached list of extra (vendor "hidden") back camera ids that are not in CameraManager.getCameraIdList(),
-     *  e.g., the ultra-wide lens on some devices. Probed only once.
+    /**
+     * Cache extra standalone camera IDs only after a complete probe. If CAMERA permission has
+     * not been granted yet, an empty result is not cached so the scan can succeed later.
      */
     private static String [] extra_camera_ids = null;
 
-    /** Returns the official camera ids from CameraManager.getCameraIdList(), followed by any extra back-facing
-     *  camera ids in the range 0..12 that the device doesn't list, but whose characteristics can still be read
-     *  (this is how some phones expose their ultra-wide lens). The official ids always keep their original
-     *  indices, so existing camera index preferences stay valid.
+    /**
+     * Returns official Camera2 IDs plus additional standalone back-camera IDs exposed by some
+     * vendor implementations. Physical IDs that belong to a logical camera but are hidden from
+     * getCameraIdList() are never added here: Android 10+ permits reading their characteristics,
+     * but requires them to be used through their parent logical camera.
      */
     static synchronized String [] getAllCameraIds(CameraManager manager) throws CameraAccessException {
         String [] official = manager.getCameraIdList();
         if( extra_camera_ids == null ) {
             List<String> official_list = Arrays.asList(official);
+            Set<String> physical_only_ids = new HashSet<>();
+            if( Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ) {
+                for(String official_id : official) {
+                    try {
+                        CameraCharacteristics logical = manager.getCameraCharacteristics(official_id);
+                        Set<String> physical_ids = logical.getPhysicalCameraIds();
+                        if( physical_ids != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ) {
+                            for(String physical_id : physical_ids) {
+                                if( !official_list.contains(physical_id) )
+                                    physical_only_ids.add(physical_id);
+                            }
+                        }
+                    }
+                    catch(SecurityException e) {
+                        if( MyDebug.LOG )
+                            Log.w(TAG, "cannot inspect physical cameras before CAMERA permission", e);
+                    }
+                    catch(Throwable e) {
+                        if( MyDebug.LOG )
+                            Log.w(TAG, "failed to inspect physical IDs for " + official_id, e);
+                    }
+                }
+            }
+
             List<String> extras = new ArrayList<>();
+            boolean probe_complete = true;
             for(int i=0;i<=12;i++) {
                 String id = String.valueOf(i);
-                if( official_list.contains(id) )
+                if( official_list.contains(id) || physical_only_ids.contains(id) )
                     continue;
                 try {
                     CameraCharacteristics characteristics = manager.getCameraCharacteristics(id);
                     Integer facing = characteristics.get(CameraCharacteristics.LENS_FACING);
-                    if( facing != null && facing == CameraMetadata.LENS_FACING_BACK ) {
+                    if( facing == null ) {
+                        // Incomplete metadata may indicate permission has not been granted yet.
+                        probe_complete = false;
+                    }
+                    else if( facing == CameraMetadata.LENS_FACING_BACK ) {
                         if( MyDebug.LOG )
-                            Log.d(TAG, "found extra hidden back camera id: " + id);
+                            Log.d(TAG, "found additional standalone back camera id: " + id);
                         extras.add(id);
                     }
                 }
+                catch(SecurityException e) {
+                    probe_complete = false;
+                    if( MyDebug.LOG )
+                        Log.w(TAG, "camera ID probe requires CAMERA permission: " + id, e);
+                }
+                catch(CameraAccessException e) {
+                    probe_complete = false;
+                    if( MyDebug.LOG )
+                        Log.w(TAG, "temporary camera ID probe failure: " + id, e);
+                }
                 catch(Throwable e) {
-                    // id doesn't exist or isn't accessible - ignore
+                    // IllegalArgumentException normally means the probed numeric ID doesn't exist.
+                    if( MyDebug.LOG && !(e instanceof IllegalArgumentException) )
+                        Log.w(TAG, "camera ID probe failed: " + id, e);
                 }
             }
-            extra_camera_ids = extras.toArray(new String[0]);
+            if( probe_complete )
+                extra_camera_ids = extras.toArray(new String[0]);
         }
-        if( extra_camera_ids.length == 0 )
+        if( extra_camera_ids == null || extra_camera_ids.length == 0 )
             return official;
+
         String [] all = new String[official.length + extra_camera_ids.length];
         System.arraycopy(official, 0, all, 0, official.length);
         System.arraycopy(extra_camera_ids, 0, all, official.length, extra_camera_ids.length);
@@ -142,9 +190,7 @@ public class CameraControllerManager2 extends CameraControllerManager {
                     return null;
             }
 
-            SizeF view_angle = CameraControllerManager2.computeViewAngles(characteristics);
-            if( view_angle.getWidth() > 90.5f ) {
-                // count as ultra-wide
+            if( hasUltraWideLens(manager, characteristics) ) {
                 description += ", " + context.getResources().getString(R.string.ultrawide);
             }
         }
@@ -155,6 +201,56 @@ public class CameraControllerManager2 extends CameraControllerManager {
             e.printStackTrace();
         }
         return description;
+    }
+
+    /** Returns true when this logical camera can provide an ultra-wide view. */
+    private static boolean hasUltraWideLens(CameraManager manager, CameraCharacteristics characteristics) {
+        if( isUltraWideCharacteristics(characteristics) )
+            return true;
+
+        // Physical IDs are metadata-only on Android 10+ if they are not in getCameraIdList().
+        // Inspect them through their logical parent, but do not expose them as openable cameras.
+        if( Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ) {
+            try {
+                Set<String> physical_ids = characteristics.getPhysicalCameraIds();
+                if( physical_ids != null ) {
+                    for(String physical_id : physical_ids) {
+                        try {
+                            CameraCharacteristics physical = manager.getCameraCharacteristics(physical_id);
+                            if( isUltraWideCharacteristics(physical) ) {
+                                if( MyDebug.LOG )
+                                    Log.d(TAG, "logical camera has ultra-wide physical lens: " + physical_id);
+                                return true;
+                            }
+                        }
+                        catch(Throwable e) {
+                            if( MyDebug.LOG )
+                                Log.w(TAG, "could not read physical camera characteristics: " + physical_id, e);
+                        }
+                    }
+                }
+            }
+            catch(Throwable e) {
+                if( MyDebug.LOG )
+                    Log.w(TAG, "could not read physical camera IDs", e);
+            }
+        }
+
+        // Some vendors omit physical lens metadata but expose the wider lens through the
+        // logical camera's zoom-ratio range.
+        if( Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ) {
+            Range<Float> zoom_range = characteristics.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE);
+            if( zoom_range != null && zoom_range.getLower() > 0.0f && zoom_range.getLower() <= 0.70f )
+                return true;
+        }
+        return false;
+    }
+
+    private static boolean isUltraWideCharacteristics(CameraCharacteristics characteristics) {
+        if( characteristics == null )
+            return false;
+        SizeF view_angle = computeViewAngles(characteristics);
+        return view_angle != null && view_angle.getWidth() > 90.5f;
     }
 
     /** Helper class to compute view angles from the CameraCharacteristics.
@@ -181,8 +277,14 @@ public class CameraControllerManager2 extends CameraControllerManager {
         //camera_features.view_angle_y = (float)Math.toDegrees(2.0 * Math.atan2(physical_size.getHeight(), (2.0 * focal_lengths[0])));
         float frac_x = ((float)active_size.width())/(float)pixel_size.getWidth();
         float frac_y = ((float)active_size.height())/(float)pixel_size.getHeight();
-        float view_angle_x = (float)Math.toDegrees(2.0 * Math.atan2(physical_size.getWidth() * frac_x, (2.0 * focal_lengths[0])));
-        float view_angle_y = (float)Math.toDegrees(2.0 * Math.atan2(physical_size.getHeight() * frac_y, (2.0 * focal_lengths[0])));
+        // A logical camera can expose several focal lengths. The shortest one gives the widest FOV.
+        float shortest_focal_length = focal_lengths[0];
+        for(float focal_length : focal_lengths) {
+            if( focal_length > 0.0f && focal_length < shortest_focal_length )
+                shortest_focal_length = focal_length;
+        }
+        float view_angle_x = (float)Math.toDegrees(2.0 * Math.atan2(physical_size.getWidth() * frac_x, (2.0 * shortest_focal_length)));
+        float view_angle_y = (float)Math.toDegrees(2.0 * Math.atan2(physical_size.getHeight() * frac_y, (2.0 * shortest_focal_length)));
         if( MyDebug.LOG ) {
             Log.d(TAG, "frac_x: " + frac_x);
             Log.d(TAG, "frac_y: " + frac_y);
