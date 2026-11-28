@@ -186,7 +186,7 @@ public class MyPreferenceFragment extends PreferenceFragment implements OnShared
                             // 0 = single row, 1 = first, 2 = middle, 3 = last.
                             int variant = groupStart && groupEnd ? 0 : groupStart ? 1 : groupEnd ? 3 : 2;
                             String styleTag = "vcamera_card_" + variant;
-                            if( !styleTag.equals(row.getTag()) ) {
+                            if( !styleTag.equals(row.getTag(R.id.vcamera_preference_divider)) ) {
                                 int topPadding = (variant == 0 || variant == 1) ? settingsDp(3) : 0;
                                 int bottomPadding = (variant == 0 || variant == 3) ? settingsDp(3) : 0;
                                 row.setPadding(settingsDp(4), topPadding, settingsDp(4), bottomPadding);
@@ -195,7 +195,7 @@ public class MyPreferenceFragment extends PreferenceFragment implements OnShared
                                     View card = ((ViewGroup)row).getChildAt(0);
                                     card.setBackgroundDrawable(createReferenceCardBackground(variant));
                                 }
-                                row.setTag(styleTag);
+                                row.setTag(R.id.vcamera_preference_divider, styleTag);
                             }
 
                             View divider = row.findViewById(R.id.vcamera_preference_divider);
