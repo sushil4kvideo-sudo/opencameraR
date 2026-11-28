@@ -5192,6 +5192,12 @@ public class CameraController2 extends CameraController {
                 createPhysicalCameraCaptureSession(surfaces, callback);
                 return;
             }
+            catch (CameraAccessException e) {
+                physicalSessionFallbackAttempted = true;
+                if (MyDebug.LOG)
+                    Log.e(TAG, "physical output session failed for " + physicalCameraId +
+                            "; retrying logical camera output", e);
+            }
             catch (RuntimeException e) {
                 physicalSessionFallbackAttempted = true;
                 if (MyDebug.LOG)
