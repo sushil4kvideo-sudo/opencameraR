@@ -6385,7 +6385,10 @@ public class MainActivity extends Activity {
 
             hideResolutionPopup();
             MainActivity.this.updateForSettings(true, "", false);
-            updateResolutionButton();
+            // Refresh from the requested selection immediately; the camera reconfiguration
+            // completes asynchronously and may still expose the previous profile for a moment.
+            if( resolutionButton != null )
+                resolutionButton.setText(resolution + "\n" + fps);
         }
 
         private void hideResolutionPopup() {
