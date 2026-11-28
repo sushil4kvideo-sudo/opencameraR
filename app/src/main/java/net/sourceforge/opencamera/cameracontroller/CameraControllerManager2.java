@@ -125,6 +125,44 @@ public class CameraControllerManager2 extends CameraControllerManager {
             }
         }
 
+        // CameraCharacteristics for a physical child may also be readable through a numeric
+        // vendor ID probe. Such an ID is not independently openable: keep it mapped to its logical
+        // parent instead of accidentally treating it as a standalone camera.
+        List<String> physicalChildIds = new ArrayList<>();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            for (CameraIdEntry entry : entries) {
+                if (entry.physicalCameraId != null)
+                    continue;
+                try {
+                    CameraCharacteristics parent = manager.getCameraCharacteristics(entry.cameraId);
+                    int [] capabilities = parent.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES);
+                    if (isBackFacing(parent) && capabilities != null && containsCapability(capabilities,
+                            CameraMetadata.REQUEST_AVAILABLE_CAPABILITIES_LOGICAL_MULTI_CAMERA)) {
+                        physicalChildIds.addAll(parent.getPhysicalCameraIds());
+                    }
+                }
+                catch (Throwable e) {
+                    // Ignore OEM metadata failures and continue scanning available camera IDs.
+                }
+            }
+        }
+        for (int i = entries.size() - 1; i >= 0; i--) {
+            CameraIdEntry entry = entries.get(i);
+            if (entry.physicalCameraId == null && !official.contains(entry.cameraId)
+                    && physicalChildIds.contains(entry.cameraId)) {
+                if (MyDebug.LOG)
+                    Log.d(TAG, "mapped hidden physical ID to its logical parent: " + entry.cameraId);
+                entries.remove(i);
+            }
+        }
+        hasStandaloneUltraWide = false;
+        for (CameraIdEntry entry : entries) {
+            if (entry.ultraWide) {
+                hasStandaloneUltraWide = true;
+                break;
+            }
+        }
+
         // On logical multi-camera devices, register an ultra-wide physical child as a selectable
         // lens. The logical parent remains the openable CameraDevice; CameraController2 routes the
         // outputs through OutputConfiguration.setPhysicalCameraId().
