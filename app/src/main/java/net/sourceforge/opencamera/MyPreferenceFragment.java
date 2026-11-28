@@ -24,6 +24,8 @@ import android.graphics.Color;
 import android.graphics.Point;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 //import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -124,6 +126,86 @@ public class MyPreferenceFragment extends PreferenceFragment implements OnShared
         return (int)(value * getResources().getDisplayMetrics().density + 0.5f);
     }
 
+    /**
+     * VCamera groups related settings into a single rounded surface. The
+     * platform Preference adapter flattens PreferenceCategory children, so
+     * derive each visible row's position from that adapter and shape the first,
+     * middle and last rows without changing any Preference behavior.
+     */
+    private GradientDrawable createReferenceCardShape(int variant, int color) {
+        float radius = settingsDp(22);
+        float topLeft = (variant == 0 || variant == 1) ? radius : 0.0f;
+        float topRight = topLeft;
+        float bottomLeft = (variant == 0 || variant == 3) ? radius : 0.0f;
+        float bottomRight = bottomLeft;
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(color);
+        drawable.setCornerRadii(new float[] {
+                topLeft, topLeft, topRight, topRight,
+                bottomRight, bottomRight, bottomLeft, bottomLeft
+        });
+        return drawable;
+    }
+
+    private StateListDrawable createReferenceCardBackground(int variant) {
+        StateListDrawable background = new StateListDrawable();
+        background.addState(new int[] { android.R.attr.state_pressed },
+                createReferenceCardShape(variant, Color.rgb(41, 41, 41)));
+        background.addState(new int[] {},
+                createReferenceCardShape(variant, Color.rgb(27, 27, 27)));
+        return background;
+    }
+
+    private void installReferenceCardGrouping(final ListView listView) {
+        listView.getViewTreeObserver().addOnGlobalLayoutListener(
+                new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
+                    @Override
+                    public void onGlobalLayout() {
+                        android.widget.ListAdapter adapter = listView.getAdapter();
+                        if( adapter == null )
+                            return;
+
+                        int firstPosition = listView.getFirstVisiblePosition();
+                        int childCount = listView.getChildCount();
+                        int itemCount = adapter.getCount();
+                        for(int childIndex=0; childIndex<childCount; childIndex++) {
+                            int position = firstPosition + childIndex;
+                            if( position < 0 || position >= itemCount )
+                                continue;
+
+                            Object item = adapter.getItem(position);
+                            View row = listView.getChildAt(childIndex);
+                            if( item instanceof PreferenceCategory )
+                                continue;
+
+                            boolean groupStart = position == 0 ||
+                                    adapter.getItem(position - 1) instanceof PreferenceCategory;
+                            boolean groupEnd = position == itemCount - 1 ||
+                                    adapter.getItem(position + 1) instanceof PreferenceCategory;
+
+                            // 0 = single row, 1 = first, 2 = middle, 3 = last.
+                            int variant = groupStart && groupEnd ? 0 : groupStart ? 1 : groupEnd ? 3 : 2;
+                            String styleTag = "vcamera_card_" + variant;
+                            if( !styleTag.equals(row.getTag()) ) {
+                                int topPadding = (variant == 0 || variant == 1) ? settingsDp(3) : 0;
+                                int bottomPadding = (variant == 0 || variant == 3) ? settingsDp(3) : 0;
+                                row.setPadding(settingsDp(4), topPadding, settingsDp(4), bottomPadding);
+
+                                if( row instanceof ViewGroup && ((ViewGroup)row).getChildCount() > 0 ) {
+                                    View card = ((ViewGroup)row).getChildAt(0);
+                                    card.setBackgroundDrawable(createReferenceCardBackground(variant));
+                                }
+                                row.setTag(styleTag);
+                            }
+
+                            View divider = row.findViewById(R.id.vcamera_preference_divider);
+                            if( divider != null )
+                                divider.setVisibility(groupEnd ? View.GONE : View.VISIBLE);
+                        }
+                    }
+                });
+    }
+
     @Override
     public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
         View preferenceList = super.onCreateView(inflater, container, savedInstanceState);
@@ -145,6 +227,7 @@ public class MyPreferenceFragment extends PreferenceFragment implements OnShared
             listView.setPadding(settingsDp(4), settingsDp(2), settingsDp(4), settingsDp(24));
             listView.setClipToPadding(false);
             listView.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+            installReferenceCardGrouping(listView);
         }
 
         LinearLayout root = new LinearLayout(getActivity());
