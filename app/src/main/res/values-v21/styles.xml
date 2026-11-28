@@ -6,9 +6,16 @@
         res/values-v11/styles.xml on API 21+ devices.
     -->
     <style name="AppBaseTheme" parent="android:Theme.Material.NoActionBar.Fullscreen">
-        <!-- API 21 theme customizations can go here. -->
+        <!-- Shared dark palette and warm accent for the VCamera-style settings UI. -->
         <item name="android:imageButtonStyle">@style/image_button</item>
-        <item name="android:navigationBarColor">@android:color/black</item>
+        <item name="android:windowBackground">#FF000000</item>
+        <item name="android:statusBarColor">#FF000000</item>
+        <item name="android:navigationBarColor">#FF000000</item>
+        <item name="android:textColorPrimary">#FFFFFFFF</item>
+        <item name="android:textColorSecondary">#FF9A9A9A</item>
+        <item name="android:colorAccent">#FFFF8A32</item>
+        <item name="android:colorControlActivated">#FFFF8A32</item>
+        <item name="android:colorControlHighlight">#33FF8A32</item>
     </style>
     <style name="image_button" parent="@android:style/Widget.Material.ImageButton">
         <item name="android:backgroundTint">#d05a595b</item> <!-- standard material design backgroundTint is #ff5a595b, but we want transparent image buttons -->
