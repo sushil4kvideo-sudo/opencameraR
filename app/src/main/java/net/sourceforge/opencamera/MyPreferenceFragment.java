@@ -22,6 +22,8 @@ import android.content.pm.PackageManager.NameNotFoundException;
 import android.content.res.TypedArray;
 import android.graphics.Color;
 import android.graphics.Point;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 //import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -39,9 +41,16 @@ import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.method.LinkMovementMethod;
 import android.util.DisplayMetrics;
+import android.util.TypedValue;
 import android.util.Log;
 import android.view.Display;
+import android.view.Gravity;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
 import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ListView;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -83,12 +92,105 @@ public class MyPreferenceFragment extends PreferenceFragment implements OnShared
      */
     private final HashSet<AlertDialog> dialogs = new HashSet<>();
 
+    /**
+     * Apply the VCamera-inspired card rows while retaining native Preference
+     * objects and their existing keys, dialogs, dependencies and listeners.
+     */
+    private void applyReferencePreferenceLayouts(PreferenceGroup group) {
+        if( group == null )
+            return;
+
+        for(int i=0;i<group.getPreferenceCount();i++) {
+            Preference preference = group.getPreference(i);
+
+            if( preference instanceof PreferenceCategory ) {
+                preference.setLayoutResource(R.layout.vcamera_preference_category);
+            }
+            else {
+                preference.setLayoutResource(R.layout.vcamera_preference_row);
+                if( !(preference instanceof TwoStatePreference) ) {
+                    preference.setWidgetLayoutResource(R.layout.vcamera_preference_arrow);
+                }
+            }
+
+            if( preference instanceof PreferenceGroup ) {
+                applyReferencePreferenceLayouts((PreferenceGroup)preference);
+            }
+        }
+    }
+
+    private int settingsDp(float value) {
+        return (int)(value * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    @Override
+    public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
+        View preferenceList = super.onCreateView(inflater, container, savedInstanceState);
+
+        if( preferenceList instanceof ListView ) {
+            ListView listView = (ListView)preferenceList;
+            listView.setBackgroundColor(Color.BLACK);
+            listView.setDivider(new ColorDrawable(Color.TRANSPARENT));
+            listView.setDividerHeight(0);
+            listView.setSelector(new ColorDrawable(Color.TRANSPARENT));
+            listView.setPadding(settingsDp(4), settingsDp(2), settingsDp(4), settingsDp(24));
+            listView.setClipToPadding(false);
+            listView.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+        }
+
+        LinearLayout root = new LinearLayout(getActivity());
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(Color.BLACK);
+
+        LinearLayout header = new LinearLayout(getActivity());
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(settingsDp(2), 0, settingsDp(16), 0);
+        header.setBackgroundColor(Color.BLACK);
+
+        TextView back = new TextView(getActivity());
+        back.setText("\u2190");
+        back.setTextColor(Color.WHITE);
+        back.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
+        back.setGravity(Gravity.CENTER);
+        back.setContentDescription("Back");
+        back.setBackgroundResource(android.R.drawable.list_selector_background);
+        header.addView(back, new LinearLayout.LayoutParams(settingsDp(48), ViewGroup.LayoutParams.MATCH_PARENT));
+        back.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                Activity activity = getActivity();
+                if( activity != null )
+                    activity.onBackPressed();
+            }
+        });
+
+        TextView title = new TextView(getActivity());
+        title.setText("Settings");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        title.setGravity(Gravity.CENTER_VERTICAL);
+        title.setPadding(settingsDp(8), 0, 0, 0);
+        header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.0f));
+
+        root.addView(header, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, settingsDp(56)));
+
+        if( preferenceList != null ) {
+            root.addView(preferenceList, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.0f));
+        }
+        return root;
+    }
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         if( MyDebug.LOG )
             Log.d(TAG, "onCreate");
         super.onCreate(savedInstanceState);
         addPreferencesFromResource(R.xml.preferences);
+        applyReferencePreferenceLayouts(getPreferenceScreen());
 
         final Bundle bundle = getArguments();
         this.cameraId = bundle.getInt("cameraId");
