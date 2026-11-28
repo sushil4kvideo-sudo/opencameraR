@@ -523,6 +523,8 @@ public class MainUI {
 
             int button_size = main_activity.getResources().getDimensionPixelSize(R.dimen.onscreen_button_size);
             if( ui_placement == UIPlacement.UIPLACEMENT_TOP ) {
+                // Photon Camera uses compact 36dp controls in its horizontal top bar.
+                button_size = dp(36.0f);
                 // need to dynamically lay out the permanent icons
 
                 int count = 0;

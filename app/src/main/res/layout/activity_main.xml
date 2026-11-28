@@ -115,7 +115,7 @@
         android:id="@+id/zoom"
         android:contentDescription="@string/zoom"
         android:layout_width="160dp"
-        android:layout_height="36dp"
+        android:layout_height="32dp"
         android:alpha="1.0"
         />
 
@@ -123,7 +123,7 @@
         android:id="@+id/zoom_seekbar"
         android:contentDescription="@string/zoom"
         android:layout_width="170dp"
-        android:layout_height="36dp"
+        android:layout_height="32dp"
         android:background="@drawable/photon_control_surface"
         />
 

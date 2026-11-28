@@ -88,7 +88,11 @@ public class CameraControllerManager2 extends CameraControllerManager {
 
         float intrinsicZoomRatio = getIntrinsicZoomRatio(entry, getCameraEntries(this.context));
         SizeF viewAngle = computeViewAngles(entry.characteristics);
-        if (viewAngle.getWidth() > 90.5f ||
+        if (entry.facing == CameraController.Facing.FACING_BACK &&
+                isMacroLens(entry.characteristics)) {
+            description += ", Macro";
+        }
+        else if (viewAngle.getWidth() > 90.5f ||
                 (entry.facing == CameraController.Facing.FACING_BACK &&
                         intrinsicZoomRatio > 0.0f && intrinsicZoomRatio < 0.85f)) {
             description += ", " + context.getResources().getString(R.string.ultrawide);
@@ -261,17 +265,39 @@ public class CameraControllerManager2 extends CameraControllerManager {
     }
 
     private static List<String> getProbeCameraIds() {
+        String manufacturer = Build.MANUFACTURER == null ? "" :
+                Build.MANUFACTURER.toLowerCase(java.util.Locale.US);
+        String model = Build.MODEL == null ? "" : Build.MODEL;
+
+        // Photon Camera avoids speculative camera-ID probing on these vendor families.
+        // Their normal public and logical/physical camera discovery still runs above.
+        if (manufacturer.contains("google") ||
+                manufacturer.contains("huawei") ||
+                manufacturer.contains("honor") ||
+                (manufacturer.contains("vivo") &&
+                        ("V1914A".equalsIgnoreCase(model) || "V2023EA".equalsIgnoreCase(model)))) {
+            return Collections.emptyList();
+        }
+
         ArrayList<String> ids = new ArrayList<>();
         for (int id = 0; id <= 5; id++)
             ids.add(Integer.toString(id));
-        if (Build.MANUFACTURER != null &&
-                Build.MANUFACTURER.toLowerCase(java.util.Locale.US).contains("samsung")) {
+        if (manufacturer.contains("samsung")) {
             ids.add("52");
             ids.add("54");
             ids.add("56");
             ids.add("58");
         }
         return ids;
+    }
+
+    /** Photon Camera's macro heuristic: close-focus capability is expressed in diopters. */
+    private static boolean isMacroLens(CameraCharacteristics characteristics) {
+        if (characteristics == null)
+            return false;
+        Float minimumFocusDistance = characteristics.get(
+                CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE);
+        return minimumFocusDistance != null && minimumFocusDistance >= 30.0f;
     }
 
     private static boolean containsCapability(int[] capabilities, int wanted) {
@@ -308,15 +334,17 @@ public class CameraControllerManager2 extends CameraControllerManager {
         if (candidateFocal <= 0.0f)
             return false;
 
+        boolean candidateIsMacro = isMacroLens(candidate.characteristics);
         float mainFocal = getMainBackFocalLength(entries, facing);
-        if (facing == CameraController.Facing.FACING_BACK && mainFocal > 0.0f) {
+        if (!candidateIsMacro && facing == CameraController.Facing.FACING_BACK && mainFocal > 0.0f) {
             float ratio = candidateFocal / mainFocal;
             if (Math.abs(ratio - 1.0f) < (physicalCandidate ? 0.07f : 0.05f))
                 return false;
         }
 
         for (CameraIdEntry existing : entries) {
-            if (existing.facing != facing)
+            if (existing.facing != facing ||
+                    isMacroLens(existing.characteristics) != candidateIsMacro)
                 continue;
             float existingFocal = get35mmEquivalentFocalLength(existing.characteristics);
             if (existingFocal > 0.0f &&

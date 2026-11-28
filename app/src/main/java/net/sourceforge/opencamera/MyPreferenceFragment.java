@@ -156,6 +156,36 @@ public class MyPreferenceFragment extends PreferenceFragment implements OnShared
         return background;
     }
 
+    private void installSettingsPressAnimation(final View row, final View card) {
+        row.setOnTouchListener(new View.OnTouchListener() {
+            @Override
+            public boolean onTouch(View target, android.view.MotionEvent event) {
+                int action = event.getActionMasked();
+                if( action == android.view.MotionEvent.ACTION_DOWN ) {
+                    card.animate().cancel();
+                    card.animate()
+                            .scaleX(0.985f)
+                            .scaleY(0.985f)
+                            .setDuration(85)
+                            .setInterpolator(new android.view.animation.DecelerateInterpolator())
+                            .start();
+                }
+                else if( action == android.view.MotionEvent.ACTION_UP ||
+                        action == android.view.MotionEvent.ACTION_CANCEL ) {
+                    card.animate().cancel();
+                    card.animate()
+                            .scaleX(1.0f)
+                            .scaleY(1.0f)
+                            .setDuration(130)
+                            .setInterpolator(new android.view.animation.OvershootInterpolator(1.08f))
+                            .start();
+                }
+                // Keep the native Preference click/toggle behavior intact.
+                return false;
+            }
+        });
+    }
+
     private void installReferenceCardGrouping(final ListView listView) {
         listView.getViewTreeObserver().addOnGlobalLayoutListener(
                 new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
@@ -194,6 +224,7 @@ public class MyPreferenceFragment extends PreferenceFragment implements OnShared
                                 if( row instanceof ViewGroup && ((ViewGroup)row).getChildCount() > 0 ) {
                                     View card = ((ViewGroup)row).getChildAt(0);
                                     card.setBackgroundDrawable(createReferenceCardBackground(variant));
+                                    installSettingsPressAnimation(row, card);
                                 }
                                 row.setTag(R.id.vcamera_preference_divider, styleTag);
                             }
