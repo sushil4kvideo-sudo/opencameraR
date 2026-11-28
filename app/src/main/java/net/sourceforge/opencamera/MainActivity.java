@@ -3050,11 +3050,12 @@ public class MainActivity extends Activity {
             // Although system ui visibility flags are deprecated on Android 11, this still works better
             // than the FLAG_LAYOUT_NO_LIMITS flag (which was not well documented anyway).
             int flags = getWindow().getDecorView().getSystemUiVisibility();
+            final int layoutFlags = View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE;
             if( enable ) {
-                getWindow().getDecorView().setSystemUiVisibility(flags | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+                getWindow().getDecorView().setSystemUiVisibility(flags | layoutFlags);
             }
             else {
-                getWindow().getDecorView().setSystemUiVisibility(flags & ~View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+                getWindow().getDecorView().setSystemUiVisibility(flags & ~layoutFlags);
             }
         }
         if( Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP ) {
@@ -3221,8 +3222,9 @@ public class MainActivity extends Activity {
         // n.b., preview.setImmersiveMode() is called from onSystemUiVisibilityChange()
         int saved_flags = 0;
         if( Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN ) {
-            // save whether we set SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-            saved_flags = getWindow().getDecorView().getSystemUiVisibility() & View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+            // Preserve both edge-to-edge layout flags while immersive mode changes the other flags.
+            saved_flags = getWindow().getDecorView().getSystemUiVisibility()
+                    & (View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
         }
         if( MyDebug.LOG )
             Log.d(TAG, "saved_flags?: " + saved_flags);
@@ -3315,6 +3317,12 @@ public class MainActivity extends Activity {
     		sendBroadcast(intent);
     	}*/
         SharedPreferences sharedPreferences = PreferenceManager.getDefaultSharedPreferences(this);
+
+        // Android 11+ can keep the navigation-bar inset reserved even when its color is transparent.
+        // The camera preview must occupy the full display width, including the gesture/navigation area.
+        if( Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ) {
+            getWindow().setDecorFitsSystemWindows(false);
+        }
 
         if( lock_to_landscape ) {
             // force to landscape mode
@@ -3414,9 +3422,14 @@ public class MainActivity extends Activity {
 
         // revert to standard screen blank behaviour
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        if( want_no_limits && navigation_gap != 0 ) {
+        // Settings/dialog screens should use the normal system-bar insets. The camera
+        // screen re-enables edge-to-edge when setWindowFlagsForCamera() is called again.
+        if( Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ) {
+            getWindow().setDecorFitsSystemWindows(true);
+        }
+        if( navigation_gap != 0 ) {
             if( MyDebug.LOG )
-                Log.d(TAG, "clear FLAG_LAYOUT_NO_LIMITS");
+                Log.d(TAG, "restore navigation-bar inset for settings");
             showUnderNavigation(false);
         }
         if( set_lock_protect ) {
