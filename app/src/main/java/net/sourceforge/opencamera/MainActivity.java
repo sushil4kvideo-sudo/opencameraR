@@ -6010,8 +6010,8 @@ public class MainActivity extends Activity {
                     canvas.drawLine(0, height * 2.0f / 3.0f, width, height * 2.0f / 3.0f, gridPaint);
                 }
             };
-            grid.setClickable(false);
-            grid.setFocusable(false);
+            previewGrid.setClickable(false);
+            previewGrid.setFocusable(false);
             FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT);
