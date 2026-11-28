@@ -308,7 +308,14 @@ public class MainActivity extends Activity {
         mainUI = new MainUI(this);
         manualSeekbars = new ManualSeekbars();
         SharedPreferences initialCameraPreferences = PreferenceManager.getDefaultSharedPreferences(this);
-        initialCameraPreferences.edit().putBoolean(PreferenceKeys.IsVideoPreferenceKey, true).apply();
+        // Keep the reference video preview clean: hide the legacy time, free-storage and
+        // exposure text block that Open Camera normally draws over the live image.
+        initialCameraPreferences.edit()
+                .putBoolean(PreferenceKeys.IsVideoPreferenceKey, true)
+                .putBoolean(PreferenceKeys.ShowTimePreferenceKey, false)
+                .putBoolean(PreferenceKeys.ShowFreeMemoryPreferenceKey, false)
+                .putBoolean(PreferenceKeys.ShowISOPreferenceKey, false)
+                .apply();
         applicationInterface = new MyApplicationInterface(this, savedInstanceState);
         if( MyDebug.LOG )
             Log.d(TAG, "onCreate: time after creating application interface: " + (System.currentTimeMillis() - debug_time));
