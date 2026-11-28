@@ -3126,9 +3126,9 @@ public class MainActivity extends Activity {
                         // until we have found a non-zero value before switching to no limits.
                         // On devices with physical navigation bar, navigation_gap should remain 0
                         // (and there's no point setting FLAG_LAYOUT_NO_LIMITS)
-                        if( want_no_limits && navigation_gap != 0 ) {
+                        if( navigation_gap != 0 ) {
                             if( MyDebug.LOG )
-                                Log.d(TAG, "set FLAG_LAYOUT_NO_LIMITS");
+                                Log.d(TAG, "extend camera content behind the navigation-bar inset");
                             showUnderNavigation(true);
                         }
                     }
@@ -3367,9 +3367,9 @@ public class MainActivity extends Activity {
             showWhenLocked(false);
         }
 
-        if( want_no_limits && navigation_gap != 0 ) {
+        if( navigation_gap != 0 ) {
             if( MyDebug.LOG )
-                Log.d(TAG, "set FLAG_LAYOUT_NO_LIMITS");
+                Log.d(TAG, "keep camera content edge-to-edge across the navigation-bar inset");
             showUnderNavigation(true);
         }
 
@@ -4825,9 +4825,9 @@ public class MainActivity extends Activity {
             }
             else if( old_want_no_limits && navigation_gap != 0 ) {
                 if( MyDebug.LOG )
-                    Log.d(TAG, "clear FLAG_LAYOUT_NO_LIMITS");
-                showUnderNavigation(false);
-                // need to layout the UI again due to no longer taking the navigation gap into account
+                    Log.d(TAG, "clear wide-preview mode but preserve full-width camera content");
+                // The navigation inset still occupies display pixels even when the preview is not wide.
+                showUnderNavigation(true);
                 mainUI.layoutUI();
             }
         }
