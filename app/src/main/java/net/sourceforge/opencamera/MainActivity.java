@@ -2982,6 +2982,8 @@ public class MainActivity extends Activity {
             screenshotCameraUI.enforceLegacyControlsHidden();
             screenshotCameraUI.updateZoomSelection();
             screenshotCameraUI.updateGalleryThumbnail();
+            screenshotCameraUI.updateFlashIcon();
+            screenshotCameraUI.updateResolutionButton();
         }
 
         preferencesListener.stopListening();
@@ -5868,6 +5870,7 @@ public class MainActivity extends Activity {
         private final TextView[] zoomLabels = new TextView[3];
         private final float[] zoomTargets = new float[] {0.5f, 1.0f, 2.0f};
         private ImageButton microphoneButton;
+        private ImageButton flashButton;
         private ImageButton galleryButton;
         private ImageButton switchCameraButton;
         private FrameLayout topBar;
@@ -5876,7 +5879,16 @@ public class MainActivity extends Activity {
         private View bottomBar;
         private LinearLayout zoomRow;
         private TextView videoBadge;
+        private TextView aspectRatioButton;
+        private TextView resolutionButton;
         private View shutterButton;
+        private boolean portraitAspectRatio = true;
+        private View resolutionDimmer;
+        private LinearLayout resolutionPopup;
+        private TextView fhdOption;
+        private TextView fourKOption;
+        private TextView fps30Option;
+        private TextView fps60Option;
 
         ScreenshotCameraUI() {
             super(MainActivity.this);
@@ -5893,6 +5905,8 @@ public class MainActivity extends Activity {
             addVideoBadge();
             addBottomControls();
             updateGalleryThumbnail();
+            updateFlashIcon();
+            updateResolutionButton();
 
             enforceLegacyControlsHidden();
 
@@ -5923,11 +5937,18 @@ public class MainActivity extends Activity {
             if( width <= 0 || height <= 0 )
                 return;
 
-            int previewTop = Math.round(height * PREVIEW_TOP_FRACTION);
-            // The live camera surface must occupy the entire screen width. Give it an
-            // exact 9:16 portrait viewport instead of letting camera aspect-ratio
-            // measurement shrink the surface and leave an empty strip on the right.
-            int previewHeight = Math.round(width * PORTRAIT_PREVIEW_HEIGHT_PER_WIDTH);
+            int topBarHeight = Math.round(height * PREVIEW_TOP_FRACTION);
+            int bottomBarHeight = Math.round(height * PREVIEW_BOTTOM_FRACTION);
+            int availablePreviewHeight = Math.max(0, height - topBarHeight - bottomBarHeight);
+            // Keep the preview surface full-width. The aspect icon switches between a
+            // portrait 9:16 viewport and a landscape 16:9 viewport centered in the screen.
+            int previewHeight = portraitAspectRatio
+                    ? Math.round(width * PORTRAIT_PREVIEW_HEIGHT_PER_WIDTH)
+                    : Math.round(width * 9.0f / 16.0f);
+            previewHeight = Math.min(previewHeight, availablePreviewHeight);
+            int previewTop = portraitAspectRatio
+                    ? topBarHeight
+                    : topBarHeight + Math.max(0, (availablePreviewHeight - previewHeight) / 2);
             int previewBottom = Math.max(0, height - previewTop - previewHeight);
 
             View previewView = MainActivity.this.findViewById(R.id.preview);
@@ -6071,9 +6092,9 @@ public class MainActivity extends Activity {
             rowParams.topMargin = dp(52);
             topBar.addView(controls, rowParams);
 
-            ImageButton flash = imageButton(R.drawable.flash_off, "Flash");
-            controls.addView(flash, new LinearLayout.LayoutParams(0, dp(48), 1.0f));
-            flash.setOnClickListener(new View.OnClickListener() {
+            flashButton = imageButton(R.drawable.flash_off, "Flash");
+            controls.addView(flashButton, new LinearLayout.LayoutParams(0, dp(48), 1.0f));
+            flashButton.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View view) {
                     MainActivity.this.clickedCycleFlash(MainActivity.this.findViewById(R.id.cycle_flash));
                 }
@@ -6088,18 +6109,32 @@ public class MainActivity extends Activity {
             });
 
             FrameLayout ratioCell = new FrameLayout(MainActivity.this);
-            TextView ratio = new TextView(MainActivity.this);
-            ratio.setText("9:16");
-            ratio.setTextColor(Color.WHITE);
-            ratio.setTextSize(10);
-            ratio.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-            ratio.setGravity(Gravity.CENTER);
-            ratio.setIncludeFontPadding(false);
+            aspectRatioButton = new TextView(MainActivity.this);
+            aspectRatioButton.setText("9:16");
+            aspectRatioButton.setTextColor(Color.WHITE);
+            aspectRatioButton.setTextSize(10);
+            aspectRatioButton.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+            aspectRatioButton.setGravity(Gravity.CENTER);
+            aspectRatioButton.setIncludeFontPadding(false);
             GradientDrawable ratioBorder = roundedBackground(Color.TRANSPARENT, 6);
             ratioBorder.setStroke(dp(2), Color.WHITE);
-            ratio.setBackgroundDrawable(ratioBorder);
-            ratioCell.addView(ratio, new FrameLayout.LayoutParams(dp(24), dp(20), Gravity.CENTER));
+            aspectRatioButton.setBackgroundDrawable(ratioBorder);
+            aspectRatioButton.setContentDescription("Toggle preview aspect ratio");
+            aspectRatioButton.setClickable(true);
+            aspectRatioButton.setFocusable(true);
+            ratioCell.addView(aspectRatioButton, new FrameLayout.LayoutParams(dp(34), dp(24), Gravity.CENTER));
             controls.addView(ratioCell, new LinearLayout.LayoutParams(0, dp(48), 1.0f));
+            ratioCell.setClickable(true);
+            ratioCell.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    toggleAspectRatio();
+                }
+            });
+            aspectRatioButton.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    toggleAspectRatio();
+                }
+            });
 
             microphoneButton = imageButton(R.drawable.ic_mic_outline_white, "Toggle recording audio");
             controls.addView(microphoneButton, new LinearLayout.LayoutParams(0, dp(48), 1.0f));
@@ -6113,18 +6148,21 @@ public class MainActivity extends Activity {
             });
             updateMicrophoneIcon();
 
-            TextView quality = new TextView(MainActivity.this);
-            quality.setText("FHD\n30");
-            quality.setTextColor(Color.WHITE);
-            quality.setTextSize(11);
-            quality.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-            quality.setGravity(Gravity.CENTER);
-            quality.setIncludeFontPadding(false);
-            quality.setLineSpacing(-dp(1), 1.0f);
-            controls.addView(quality, new LinearLayout.LayoutParams(0, dp(48), 1.0f));
-            quality.setOnClickListener(new View.OnClickListener() {
+            resolutionButton = new TextView(MainActivity.this);
+            resolutionButton.setText("FHD\n30");
+            resolutionButton.setTextColor(Color.WHITE);
+            resolutionButton.setTextSize(11);
+            resolutionButton.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+            resolutionButton.setGravity(Gravity.CENTER);
+            resolutionButton.setIncludeFontPadding(false);
+            resolutionButton.setLineSpacing(-dp(1), 1.0f);
+            resolutionButton.setContentDescription("Video resolution and frame rate");
+            resolutionButton.setClickable(true);
+            resolutionButton.setFocusable(true);
+            controls.addView(resolutionButton, new LinearLayout.LayoutParams(0, dp(48), 1.0f));
+            resolutionButton.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View view) {
-                    MainActivity.this.clickedSettings(MainActivity.this.findViewById(R.id.settings));
+                    showResolutionPopup();
                 }
             });
 
@@ -6135,6 +6173,230 @@ public class MainActivity extends Activity {
                     MainActivity.this.clickedSettings(MainActivity.this.findViewById(R.id.settings));
                 }
             });
+        }
+
+        private void toggleAspectRatio() {
+            portraitAspectRatio = !portraitAspectRatio;
+            if( aspectRatioButton != null ) {
+                aspectRatioButton.setText(portraitAspectRatio ? "9:16" : "16:9");
+                aspectRatioButton.setContentDescription(
+                        portraitAspectRatio ? "Switch preview to 16 by 9" : "Switch preview to 9 by 16");
+            }
+            applyReferenceLayout(getWidth(), getHeight());
+            View previewView = MainActivity.this.findViewById(R.id.preview);
+            if( previewView != null )
+                previewView.requestLayout();
+        }
+
+        void updateFlashIcon() {
+            if( flashButton == null )
+                return;
+            mainUI.updateCycleFlashIcon();
+            ImageButton legacyFlash = MainActivity.this.findViewById(R.id.cycle_flash);
+            if( legacyFlash != null && legacyFlash.getDrawable() != null )
+                flashButton.setImageDrawable(legacyFlash.getDrawable());
+        }
+
+        private String currentFpsChoice() {
+            String fps = applicationInterface.getVideoFPSPref();
+            return "60".equals(fps) ? "60" : "30";
+        }
+
+        private String currentResolutionChoice() {
+            if( preview == null || preview.getVideoQualityHander() == null )
+                return "FHD";
+            String quality = preview.getVideoQualityHander().getCurrentVideoQuality();
+            if( quality == null || quality.length() == 0 )
+                quality = applicationInterface.getVideoQualityPref();
+            if( quality != null && quality.length() > 0 ) {
+                String description = preview.getCamcorderProfileDescriptionShort(quality);
+                if( description != null && description.startsWith("3840x2160") )
+                    return "4K";
+            }
+            return "FHD";
+        }
+
+        private String findVideoQuality(String resolution, String fps) {
+            if( preview == null )
+                return null;
+            List<String> qualities = preview.getSupportedVideoQuality(fps);
+            if( qualities == null || qualities.isEmpty() )
+                return null;
+            String expected = "4K".equals(resolution) ? "3840x2160" : "1920x1080";
+            for(String quality : qualities) {
+                String description = preview.getCamcorderProfileDescriptionShort(quality);
+                if( description != null && description.startsWith(expected) )
+                    return quality;
+            }
+            return null;
+        }
+
+        private boolean supportsFrameRate(int fps) {
+            if( preview == null || preview.getVideoQualityHander() == null )
+                return false;
+            return preview.getVideoQualityHander().videoSupportsFrameRate(fps) ||
+                    preview.getVideoQualityHander().videoSupportsFrameRateHighSpeed(fps);
+        }
+
+        private void styleResolutionOption(TextView option, boolean selected, boolean enabled) {
+            if( option == null )
+                return;
+            option.setTextColor(selected ? COLOR_TEAL : Color.WHITE);
+            option.setTypeface(Typeface.DEFAULT, selected ? Typeface.BOLD : Typeface.NORMAL);
+            option.setAlpha(enabled ? 1.0f : 0.35f);
+            option.setEnabled(enabled);
+        }
+
+        private TextView createResolutionOption(String label, boolean fpsOption) {
+            TextView option = new TextView(MainActivity.this);
+            option.setText(label);
+            option.setTextColor(Color.WHITE);
+            option.setTextSize(fpsOption ? 14 : 17);
+            option.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+            option.setGravity(Gravity.CENTER);
+            option.setIncludeFontPadding(false);
+            option.setClickable(true);
+            option.setFocusable(true);
+            return option;
+        }
+
+        private void showResolutionPopup() {
+            if( resolutionPopup != null ) {
+                hideResolutionPopup();
+                return;
+            }
+            resolutionDimmer = new View(MainActivity.this);
+            resolutionDimmer.setBackgroundColor(0x66000000);
+            resolutionDimmer.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    hideResolutionPopup();
+                }
+            });
+            addView(resolutionDimmer, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+            resolutionPopup = new LinearLayout(MainActivity.this);
+            resolutionPopup.setOrientation(LinearLayout.VERTICAL);
+            resolutionPopup.setClickable(true);
+
+            LinearLayout resolutionRow = new LinearLayout(MainActivity.this);
+            resolutionRow.setOrientation(LinearLayout.HORIZONTAL);
+            resolutionRow.setGravity(Gravity.CENTER);
+            resolutionRow.setBackgroundDrawable(roundedBackground(0xFF272B35, 18));
+            resolutionRow.setPadding(dp(8), 0, dp(8), 0);
+            fhdOption = createResolutionOption("FHD", false);
+            fourKOption = createResolutionOption("4K", false);
+            resolutionRow.addView(fhdOption, new LinearLayout.LayoutParams(0, dp(58), 1.0f));
+            resolutionRow.addView(fourKOption, new LinearLayout.LayoutParams(0, dp(58), 1.0f));
+            resolutionPopup.addView(resolutionRow, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(58)));
+
+            LinearLayout fpsRow = new LinearLayout(MainActivity.this);
+            fpsRow.setOrientation(LinearLayout.HORIZONTAL);
+            fpsRow.setGravity(Gravity.CENTER);
+            fpsRow.setBackgroundDrawable(roundedBackground(0xFF272B35, 18));
+            fpsRow.setPadding(dp(8), 0, dp(8), 0);
+            fps30Option = createResolutionOption("30\nFPS", true);
+            fps60Option = createResolutionOption("60\nFPS", true);
+            fpsRow.addView(fps30Option, new LinearLayout.LayoutParams(0, dp(58), 1.0f));
+            fpsRow.addView(fps60Option, new LinearLayout.LayoutParams(0, dp(58), 1.0f));
+            LinearLayout.LayoutParams fpsRowParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(58));
+            fpsRowParams.topMargin = dp(16);
+            resolutionPopup.addView(fpsRow, fpsRowParams);
+
+            FrameLayout.LayoutParams popupParams = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+            popupParams.leftMargin = dp(32);
+            popupParams.rightMargin = dp(32);
+            popupParams.topMargin = Math.max(dp(110), Math.round(getHeight() * 0.11f));
+            addView(resolutionPopup, popupParams);
+
+            fhdOption.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    applyVideoSelection("FHD", currentFpsChoice());
+                }
+            });
+            fourKOption.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    applyVideoSelection("4K", currentFpsChoice());
+                }
+            });
+            fps30Option.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    applyVideoSelection(currentResolutionChoice(), "30");
+                }
+            });
+            fps60Option.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    applyVideoSelection(currentResolutionChoice(), "60");
+                }
+            });
+            refreshResolutionPopup();
+        }
+
+        private void refreshResolutionPopup() {
+            if( resolutionPopup == null )
+                return;
+            String fps = currentFpsChoice();
+            String resolution = currentResolutionChoice();
+            styleResolutionOption(fhdOption, "FHD".equals(resolution),
+                    findVideoQuality("FHD", fps) != null);
+            styleResolutionOption(fourKOption, "4K".equals(resolution),
+                    findVideoQuality("4K", fps) != null);
+            styleResolutionOption(fps30Option, "30".equals(fps), supportsFrameRate(30));
+            styleResolutionOption(fps60Option, "60".equals(fps), supportsFrameRate(60));
+        }
+
+        private void updateResolutionButton() {
+            if( resolutionButton == null )
+                return;
+            resolutionButton.setText(currentResolutionChoice() + "\n" + currentFpsChoice());
+            refreshResolutionPopup();
+        }
+
+        private void applyVideoSelection(String resolution, String fps) {
+            if( preview == null || !preview.isVideo() )
+                return;
+            if( ("30".equals(fps) && !supportsFrameRate(30)) ||
+                    ("60".equals(fps) && !supportsFrameRate(60)) ) {
+                preview.showToast(null, "Selected frame rate is not supported by this camera");
+                return;
+            }
+            String quality = findVideoQuality(resolution, fps);
+            if( quality == null && "4K".equals(resolution) ) {
+                // Keep the requested frame rate rather than selecting unsupported 4K.
+                quality = findVideoQuality("FHD", fps);
+                resolution = "FHD";
+            }
+            if( quality == null ) {
+                preview.showToast(null, "Selected video resolution is not supported at " + fps + " FPS");
+                return;
+            }
+
+            int cameraId = preview.getCameraId();
+            boolean highSpeed = preview.fpsIsHighSpeed(fps);
+            SharedPreferences.Editor editor =
+                    PreferenceManager.getDefaultSharedPreferences(MainActivity.this).edit();
+            editor.putString(PreferenceKeys.getVideoFPSPreferenceKey(cameraId), fps);
+            editor.putString(PreferenceKeys.getVideoQualityPreferenceKey(cameraId, highSpeed), quality);
+            editor.apply();
+
+            hideResolutionPopup();
+            MainActivity.this.updateForSettings(true, "", false);
+            updateResolutionButton();
+        }
+
+        private void hideResolutionPopup() {
+            if( resolutionPopup != null ) {
+                removeView(resolutionPopup);
+                resolutionPopup = null;
+            }
+            if( resolutionDimmer != null ) {
+                removeView(resolutionDimmer);
+                resolutionDimmer = null;
+            }
         }
 
         private void updateMicrophoneIcon() {
