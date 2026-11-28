@@ -2358,7 +2358,7 @@ public class CameraController2 extends CameraController {
         float min_zoom = zoom_ratio_range != null ? zoom_ratio_range.getLower() : 1.0f;
         float max_zoom = zoom_ratio_range != null ? zoom_ratio_range.getUpper() : 1.0f;
         camera_features.is_zoom_supported = zoom_ratio_range != null &&
-                min_zoom > 0.0f && max_zoom >= min_zoom && max_zoom > 1.0f;
+                min_zoom > 0.0f && max_zoom > min_zoom;
         if( MyDebug.LOG )
             Log.d(TAG, "min_zoom: " + min_zoom);
             Log.d(TAG, "max_zoom: " + max_zoom);
