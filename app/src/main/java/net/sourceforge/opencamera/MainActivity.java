@@ -5840,13 +5840,30 @@ public class MainActivity extends Activity {
      * capture, settings, gallery and camera-switch callbacks remain the source of truth.
      */
     private class ScreenshotCameraUI extends FrameLayout {
-        private static final int PREVIEW_TOP_DP = 122;
-        private static final int PREVIEW_BOTTOM_DP = 70;
+        // Reference-layout anchors are fractions of the actual available screen height.
+        // This keeps the camera preview and controls aligned on different phone densities.
+        private static final int PREVIEW_TOP_DP = 112;
+        private static final int PREVIEW_BOTTOM_DP = 64;
+        private static final float PREVIEW_TOP_FRACTION = 0.127f;
+        private static final float PREVIEW_BOTTOM_FRACTION = 0.073f;
+        private static final float TOP_CONTROLS_CENTER_FRACTION = 0.081f;
+        private static final float ZOOM_CENTER_FRACTION = 0.688f;
+        private static final float VIDEO_CENTER_FRACTION = 0.772f;
+        private static final float SHUTTER_CENTER_FRACTION = 0.850f;
+        private static final float SIDE_CONTROLS_CENTER_FRACTION = 0.856f;
         private static final int COLOR_TEAL = 0xFF00CDC6;
         private final TextView[] zoomLabels = new TextView[3];
         private final float[] zoomTargets = new float[] {0.5f, 1.0f, 2.0f};
         private ImageButton microphoneButton;
         private ImageButton galleryButton;
+        private ImageButton switchCameraButton;
+        private FrameLayout topBar;
+        private LinearLayout topControls;
+        private View previewGrid;
+        private View bottomBar;
+        private LinearLayout zoomRow;
+        private TextView videoBadge;
+        private View shutterButton;
 
         ScreenshotCameraUI() {
             super(MainActivity.this);
@@ -5883,6 +5900,73 @@ public class MainActivity extends Activity {
             return (int)(value * getResources().getDisplayMetrics().density + 0.5f);
         }
 
+        @Override
+        protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
+            super.onSizeChanged(width, height, oldWidth, oldHeight);
+            applyReferenceLayout(width, height);
+        }
+
+        private void applyReferenceLayout(int width, int height) {
+            if( width <= 0 || height <= 0 )
+                return;
+
+            int previewTop = Math.round(height * PREVIEW_TOP_FRACTION);
+            int previewBottom = Math.round(height * PREVIEW_BOTTOM_FRACTION);
+
+            View previewView = MainActivity.this.findViewById(R.id.preview);
+            if( previewView != null ) {
+                RelativeLayout.LayoutParams params =
+                        (RelativeLayout.LayoutParams)previewView.getLayoutParams();
+                params.setMargins(0, previewTop, 0, previewBottom);
+                previewView.setLayoutParams(params);
+            }
+
+            if( previewGrid != null ) {
+                FrameLayout.LayoutParams params =
+                        (FrameLayout.LayoutParams)previewGrid.getLayoutParams();
+                params.setMargins(0, previewTop, 0, previewBottom);
+                previewGrid.setLayoutParams(params);
+            }
+
+            if( topBar != null ) {
+                FrameLayout.LayoutParams params =
+                        (FrameLayout.LayoutParams)topBar.getLayoutParams();
+                params.height = previewTop;
+                topBar.setLayoutParams(params);
+            }
+
+            if( topControls != null ) {
+                FrameLayout.LayoutParams params =
+                        (FrameLayout.LayoutParams)topControls.getLayoutParams();
+                params.topMargin = Math.max(0,
+                        Math.round(height * TOP_CONTROLS_CENTER_FRACTION) - dp(25));
+                topControls.setLayoutParams(params);
+            }
+
+            if( bottomBar != null ) {
+                FrameLayout.LayoutParams params =
+                        (FrameLayout.LayoutParams)bottomBar.getLayoutParams();
+                params.height = previewBottom;
+                bottomBar.setLayoutParams(params);
+            }
+
+            setVerticalCenterFromTop(zoomRow, height, ZOOM_CENTER_FRACTION, dp(44));
+            setVerticalCenterFromTop(videoBadge, height, VIDEO_CENTER_FRACTION, dp(30));
+            setVerticalCenterFromTop(shutterButton, height, SHUTTER_CENTER_FRACTION, dp(82));
+            setVerticalCenterFromTop(galleryButton, height, SIDE_CONTROLS_CENTER_FRACTION, dp(52));
+            setVerticalCenterFromTop(switchCameraButton, height, SIDE_CONTROLS_CENTER_FRACTION, dp(52));
+        }
+
+        private void setVerticalCenterFromTop(View view, int screenHeight,
+                                              float centerFraction, int viewHeight) {
+            if( view == null || view.getLayoutParams() == null )
+                return;
+            FrameLayout.LayoutParams params = (FrameLayout.LayoutParams)view.getLayoutParams();
+            params.bottomMargin = screenHeight - Math.round(screenHeight * centerFraction)
+                    - (viewHeight / 2);
+            view.setLayoutParams(params);
+        }
+
         private GradientDrawable roundedBackground(int color, int radiusDp) {
             GradientDrawable drawable = new GradientDrawable();
             drawable.setColor(color);
@@ -5904,7 +5988,7 @@ public class MainActivity extends Activity {
         }
 
         private void addPreviewGrid() {
-            View grid = new View(MainActivity.this) {
+            previewGrid = new View(MainActivity.this) {
                 private final Paint gridPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
                 @Override
                 protected void onDraw(Canvas canvas) {
@@ -5925,7 +6009,7 @@ public class MainActivity extends Activity {
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT);
             params.setMargins(0, dp(PREVIEW_TOP_DP), 0, dp(PREVIEW_BOTTOM_DP));
-            addView(grid, params);
+            addView(previewGrid, params);
         }
 
         private ImageButton imageButton(int drawable, String description) {
@@ -5940,13 +6024,14 @@ public class MainActivity extends Activity {
         }
 
         private void addTopBar() {
-            FrameLayout topBar = new FrameLayout(MainActivity.this);
+            topBar = new FrameLayout(MainActivity.this);
             topBar.setBackgroundColor(Color.BLACK);
             FrameLayout.LayoutParams barParams = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, dp(PREVIEW_TOP_DP), Gravity.TOP);
             addView(topBar, barParams);
 
-            LinearLayout controls = new LinearLayout(MainActivity.this);
+            topControls = new LinearLayout(MainActivity.this);
+            LinearLayout controls = topControls;
             controls.setOrientation(LinearLayout.HORIZONTAL);
             controls.setGravity(Gravity.CENTER);
             controls.setPadding(dp(8), 0, dp(8), 0);
@@ -5963,7 +6048,7 @@ public class MainActivity extends Activity {
                 }
             });
 
-            ImageButton stabilise = imageButton(R.drawable.auto_stabilise_icon, "Video stabilisation");
+            ImageButton stabilise = imageButton(R.drawable.ic_stabilization_off_white, "Video stabilisation");
             controls.addView(stabilise, new LinearLayout.LayoutParams(0, dp(48), 1.0f));
             stabilise.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View view) {
@@ -5985,7 +6070,7 @@ public class MainActivity extends Activity {
             ratioCell.addView(ratio, new FrameLayout.LayoutParams(dp(24), dp(20), Gravity.CENTER));
             controls.addView(ratioCell, new LinearLayout.LayoutParams(0, dp(48), 1.0f));
 
-            microphoneButton = imageButton(R.drawable.ic_mic_white_48dp, "Toggle recording audio");
+            microphoneButton = imageButton(R.drawable.ic_mic_outline_white, "Toggle recording audio");
             controls.addView(microphoneButton, new LinearLayout.LayoutParams(0, dp(48), 1.0f));
             microphoneButton.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View view) {
@@ -6027,11 +6112,11 @@ public class MainActivity extends Activity {
             SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(MainActivity.this);
             boolean enabled = preferences.getBoolean(PreferenceKeys.RecordAudioPreferenceKey, true);
             microphoneButton.setImageResource(enabled ?
-                    R.drawable.ic_mic_white_48dp : R.drawable.ic_mic_off_white_48dp);
+                    R.drawable.ic_mic_outline_white : R.drawable.ic_mic_outline_off_white);
         }
 
         private void addBottomBar() {
-            View bottomBar = new View(MainActivity.this);
+            bottomBar = new View(MainActivity.this);
             bottomBar.setBackgroundColor(Color.BLACK);
             FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, dp(PREVIEW_BOTTOM_DP), Gravity.BOTTOM);
@@ -6039,7 +6124,8 @@ public class MainActivity extends Activity {
         }
 
         private void addVideoBadge() {
-            TextView video = new TextView(MainActivity.this);
+            videoBadge = new TextView(MainActivity.this);
+            TextView video = videoBadge;
             video.setText("VIDEO");
             video.setTextColor(COLOR_TEAL);
             video.setTextSize(16);
@@ -6064,7 +6150,7 @@ public class MainActivity extends Activity {
         }
 
         private void addZoomSelector() {
-            LinearLayout zoomRow = new LinearLayout(MainActivity.this);
+            zoomRow = new LinearLayout(MainActivity.this);
             zoomRow.setOrientation(LinearLayout.HORIZONTAL);
             zoomRow.setGravity(Gravity.CENTER);
             zoomRow.setPadding(dp(4), dp(3), dp(4), dp(3));
@@ -6072,14 +6158,14 @@ public class MainActivity extends Activity {
 
             ImageButton macro = imageButton(R.drawable.baseline_filter_vintage_white_48, "Macro lens");
             macro.setPadding(dp(8), dp(8), dp(8), dp(8));
-            zoomRow.addView(macro, new LinearLayout.LayoutParams(dp(42), dp(34)));
+            zoomRow.addView(macro, new LinearLayout.LayoutParams(dp(46), dp(38)));
 
             String[] labels = new String[] {"0.5", "1x", "2"};
             for( int i = 0; i < labels.length; i++ ) {
                 final int index = i;
                 TextView label = zoomLabel(labels[i]);
                 zoomLabels[i] = label;
-                zoomRow.addView(label, new LinearLayout.LayoutParams(dp(i == 1 ? 48 : 45), dp(34)));
+                zoomRow.addView(label, new LinearLayout.LayoutParams(dp(i == 1 ? 52 : 49), dp(38)));
                 label.setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View view) {
                         setZoom(zoomTargets[index]);
@@ -6088,7 +6174,7 @@ public class MainActivity extends Activity {
             }
 
             FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(40),
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(44),
                     Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
             params.bottomMargin = dp(277);
             addView(zoomRow, params);
@@ -6176,8 +6262,9 @@ public class MainActivity extends Activity {
                 }
             });
 
-            ImageButton switchCamera = imageButton(
-                    R.drawable.baseline_switch_camera_white_48, "Switch camera");
+            switchCameraButton = imageButton(
+                    R.drawable.ic_switch_camera_circle_white, "Switch camera");
+            ImageButton switchCamera = switchCameraButton;
             switchCamera.setPadding(dp(16), dp(16), dp(16), dp(16));
             FrameLayout.LayoutParams switchParams = new FrameLayout.LayoutParams(dp(52), dp(52),
                     Gravity.BOTTOM | Gravity.RIGHT);
@@ -6190,7 +6277,7 @@ public class MainActivity extends Activity {
                 }
             });
 
-            View shutter = new View(MainActivity.this) {
+            shutterButton = new View(MainActivity.this) {
                 private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
                 @Override
                 protected void onDraw(Canvas canvas) {
@@ -6208,6 +6295,7 @@ public class MainActivity extends Activity {
                     canvas.drawCircle(cx, cy, dp(15), paint);
                 }
             };
+            View shutter = shutterButton;
             shutter.setContentDescription("Start or stop video recording");
             shutter.setFocusable(true);
             FrameLayout.LayoutParams shutterParams = new FrameLayout.LayoutParams(dp(82), dp(82),
