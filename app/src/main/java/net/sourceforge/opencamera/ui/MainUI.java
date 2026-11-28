@@ -15,6 +15,8 @@ import android.content.DialogInterface;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.graphics.Point;
 import android.graphics.Rect;
 import android.media.AudioManager;
@@ -25,12 +27,15 @@ import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.Display;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.OrientationEventListener;
 import android.view.Surface;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver.OnGlobalLayoutListener;
 import android.view.animation.AccelerateDecelerateInterpolator;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
 import android.view.animation.Animation;
 import android.view.animation.ScaleAnimation;
 import android.widget.Button;
@@ -103,6 +108,89 @@ public class MainUI {
         this.main_activity = main_activity;
 
         this.setSeekbarColors();
+        this.applyPhotonCameraStyle();
+    }
+
+    /**
+     * Photon Camera-inspired visual treatment. It skins only controls already owned by
+     * Open Camera; existing click handlers, options, visibility and preference keys remain.
+     */
+    private void applyPhotonCameraStyle() {
+        int[] buttonIds = new int[] {
+                R.id.gallery, R.id.settings, R.id.popup, R.id.exposure,
+                R.id.exposure_lock, R.id.white_balance_lock, R.id.cycle_raw,
+                R.id.store_location, R.id.text_stamp, R.id.stamp, R.id.auto_level,
+                R.id.cycle_flash, R.id.face_detection, R.id.audio_control,
+                R.id.kraken_icon, R.id.trash, R.id.share, R.id.switch_camera,
+                R.id.switch_multi_camera, R.id.switch_video, R.id.pause_video,
+                R.id.cancel_panorama, R.id.take_photo_when_video_recording
+        };
+
+        for (int buttonId : buttonIds) {
+            View button = main_activity.findViewById(buttonId);
+            if (button == null)
+                continue;
+
+            GradientDrawable surface = new GradientDrawable();
+            surface.setColor(Color.rgb(26, 26, 26));
+            boolean circular = buttonId == R.id.switch_camera ||
+                    buttonId == R.id.switch_multi_camera ||
+                    buttonId == R.id.switch_video;
+            surface.setCornerRadius(dp(circular ? 24.0f : 16.0f));
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                RippleDrawable ripple = new RippleDrawable(
+                        ColorStateList.valueOf(Color.argb(38, 255, 255, 255)),
+                        surface,
+                        null
+                );
+                button.setBackground(ripple);
+            }
+            else {
+                button.setBackgroundDrawable(surface);
+            }
+
+            if (button instanceof ImageButton)
+                ((ImageButton)button).setColorFilter(Color.WHITE);
+            installPhotonPressAnimation(button);
+        }
+
+        // Keep Open Camera's own shutter selector and click action.
+        installPhotonPressAnimation(main_activity.findViewById(R.id.take_photo));
+    }
+
+    private int dp(float value) {
+        return (int)(value * main_activity.getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    private void installPhotonPressAnimation(View view) {
+        if (view == null)
+            return;
+        view.setOnTouchListener(new View.OnTouchListener() {
+            @Override
+            public boolean onTouch(View pressedView, MotionEvent event) {
+                if (event.getAction() == MotionEvent.ACTION_DOWN) {
+                    pressedView.animate().cancel();
+                    pressedView.animate()
+                            .scaleX(0.93f)
+                            .scaleY(0.93f)
+                            .setDuration(85)
+                            .setInterpolator(new DecelerateInterpolator())
+                            .start();
+                }
+                else if (event.getAction() == MotionEvent.ACTION_UP ||
+                        event.getAction() == MotionEvent.ACTION_CANCEL) {
+                    pressedView.animate().cancel();
+                    pressedView.animate()
+                            .scaleX(1.0f)
+                            .scaleY(1.0f)
+                            .setDuration(130)
+                            .setInterpolator(new OvershootInterpolator(1.12f))
+                            .start();
+                }
+                return false;
+            }
+        });
     }
 
     private void setSeekbarColors() {

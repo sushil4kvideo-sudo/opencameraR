@@ -11,6 +11,7 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Queue;
+import java.util.concurrent.Executor;
 
 import android.app.Activity;
 import android.content.Context;
@@ -31,6 +32,8 @@ import android.hardware.camera2.CaptureResult;
 import android.hardware.camera2.DngCreator;
 import android.hardware.camera2.TotalCaptureResult;
 import android.hardware.camera2.params.Capability;
+import android.hardware.camera2.params.OutputConfiguration;
+import android.hardware.camera2.params.SessionConfiguration;
 import android.hardware.camera2.params.MeteringRectangle;
 import android.hardware.camera2.params.RggbChannelVector;
 import android.hardware.camera2.params.StreamConfigurationMap;
@@ -66,6 +69,9 @@ public class CameraController2 extends CameraController {
     private final Context context;
     private CameraDevice camera;
     private final String cameraIdS;
+    private final String physicalCameraId;
+    private List<Surface> physicalSessionFallbackSurfaces;
+    private boolean physicalSessionFallbackAttempted;
 
     private final boolean is_oneplus;
     private final boolean is_samsung;
@@ -1847,7 +1853,21 @@ public class CameraController2 extends CameraController {
                         // we should be able to get characteristics at any time, but Google Camera only does so when camera opened - so do so similarly to be safe
                         if( MyDebug.LOG )
                             Log.d(TAG, "try to get camera characteristics");
-                        characteristics = manager.getCameraCharacteristics(cameraIdS);
+                        if (physicalCameraId != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                            try {
+                                characteristics = manager.getCameraCharacteristics(physicalCameraId);
+                                if (MyDebug.LOG)
+                                    Log.d(TAG, "using physical camera characteristics: " + physicalCameraId);
+                            }
+                            catch (Throwable physicalCharacteristicsError) {
+                                if (MyDebug.LOG)
+                                    Log.w(TAG, "physical characteristics unavailable; using logical parent", physicalCharacteristicsError);
+                                characteristics = manager.getCameraCharacteristics(cameraIdS);
+                            }
+                        }
+                        else {
+                            characteristics = manager.getCameraCharacteristics(cameraIdS);
+                        }
                         if( MyDebug.LOG )
                             Log.d(TAG, "successfully obtained camera characteristics");
                         // now read cached values
@@ -1969,7 +1989,12 @@ public class CameraController2 extends CameraController {
         try {
             if( MyDebug.LOG )
                 Log.d(TAG, "get camera id list");
-            this.cameraIdS = manager.getCameraIdList()[cameraId];
+            this.cameraIdS = CameraControllerManager2.getOpenCameraId(context, cameraId);
+            this.physicalCameraId = CameraControllerManager2.getPhysicalCameraId(context, cameraId);
+            if (MyDebug.LOG) {
+                Log.d(TAG, "mapped camera index " + cameraId + " to open ID " + cameraIdS +
+                        (physicalCameraId != null ? " / physical ID " + physicalCameraId : ""));
+            }
             if( MyDebug.LOG )
                 Log.d(TAG, "about to open camera: " + cameraIdS);
             manager.openCamera(cameraIdS, myStateCallback, handler);
@@ -5155,6 +5180,73 @@ public class CameraController2 extends CameraController {
         }
     }
 
+    /**
+     * Create session outputs against the selected physical lens for a supplemental
+     * logical multi-camera index. Normal camera IDs keep Open Camera's original path.
+     */
+    private void createCaptureSessionForOutputs(List<Surface> surfaces,
+                                                CameraCaptureSession.StateCallback callback)
+            throws CameraAccessException {
+        if (physicalCameraId != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            try {
+                createPhysicalCameraCaptureSession(surfaces, callback);
+                return;
+            }
+            catch (RuntimeException e) {
+                physicalSessionFallbackAttempted = true;
+                if (MyDebug.LOG)
+                    Log.e(TAG, "physical output session rejected for " + physicalCameraId +
+                            "; retrying logical camera output", e);
+            }
+        }
+        camera.createCaptureSession(surfaces, callback, handler);
+    }
+
+    @RequiresApi(api = Build.VERSION_CODES.P)
+    private void createPhysicalCameraCaptureSession(List<Surface> surfaces,
+                                                    CameraCaptureSession.StateCallback callback)
+            throws CameraAccessException {
+        List<OutputConfiguration> outputConfigurations = new ArrayList<>();
+        for (Surface surface : surfaces) {
+            OutputConfiguration output = new OutputConfiguration(surface);
+            output.setPhysicalCameraId(physicalCameraId);
+            outputConfigurations.add(output);
+        }
+        SessionConfiguration sessionConfiguration = new SessionConfiguration(
+                SessionConfiguration.SESSION_REGULAR,
+                outputConfigurations,
+                new Executor() {
+                    @Override
+                    public void execute(Runnable command) {
+                        handler.post(command);
+                    }
+                },
+                callback
+        );
+        if (MyDebug.LOG)
+            Log.d(TAG, "creating physical camera session: logical=" + cameraIdS +
+                    ", physical=" + physicalCameraId + ", outputs=" + outputConfigurations.size());
+        camera.createCaptureSession(sessionConfiguration);
+    }
+
+    private boolean retryPhysicalSessionWithoutBinding(CameraCaptureSession.StateCallback callback) {
+        if (physicalCameraId == null || physicalSessionFallbackAttempted ||
+                physicalSessionFallbackSurfaces == null || camera == null)
+            return false;
+        physicalSessionFallbackAttempted = true;
+        try {
+            if (MyDebug.LOG)
+                Log.w(TAG, "physical output configuration failed; retrying logical camera output");
+            camera.createCaptureSession(physicalSessionFallbackSurfaces, callback, handler);
+            return true;
+        }
+        catch (CameraAccessException | RuntimeException e) {
+            if (MyDebug.LOG)
+                Log.e(TAG, "logical camera fallback session could not be created", e);
+            return false;
+        }
+    }
+
     private void createCaptureSession(final MediaRecorder video_recorder, boolean want_photo_video_recording) throws CameraControllerException {
         if( MyDebug.LOG )
             Log.d(TAG, "create capture session");
@@ -5256,6 +5348,7 @@ public class CameraController2 extends CameraController {
                         return;
                     }
                     synchronized( background_camera_lock ) {
+                        physicalSessionFallbackSurfaces = null;
                         captureSession = session;
                         Surface surface = getPreviewSurface();
                         if( MyDebug.LOG ) {
@@ -5294,6 +5387,12 @@ public class CameraController2 extends CameraController {
                     if( MyDebug.LOG ) {
                         Log.d(TAG, "onConfigureFailed: " + session);
                         Log.d(TAG, "captureSession was: " + captureSession);
+                    }
+                    session.close();
+                    if (CameraController2.this.retryPhysicalSessionWithoutBinding(this)) {
+                        if (MyDebug.LOG)
+                            Log.d(TAG, "waiting for logical camera fallback session");
+                        return;
                     }
                     synchronized( background_camera_lock ) {
                         callback_done = true;
@@ -5362,6 +5461,8 @@ public class CameraController2 extends CameraController {
                     Log.d(TAG, "preview_surface: " + preview_surface);
                 }
             }
+            physicalSessionFallbackSurfaces = surfaces;
+            physicalSessionFallbackAttempted = false;
             if( MyDebug.LOG ) {
                 if( video_recorder == null ) {
                     if( imageReaderRaw != null ) {
@@ -5387,9 +5488,7 @@ public class CameraController2 extends CameraController {
             }
             else {
                 try {
-                    camera.createCaptureSession(surfaces,
-                        myStateCallback,
-                        handler);
+                    createCaptureSessionForOutputs(surfaces, myStateCallback);
                     is_video_high_speed = false;
                 }
                 catch(NullPointerException e) {

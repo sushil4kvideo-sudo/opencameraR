@@ -13,8 +13,8 @@
     
     <ImageButton
         android:id="@+id/take_photo"
-        android:layout_width="100dp"
-        android:layout_height="100dp"
+        android:layout_width="72dp"
+        android:layout_height="72dp"
         android:padding="10dp"
         android:scaleType="fitCenter"
         android:contentDescription="@string/take_photo"
@@ -25,8 +25,8 @@
 
     <ImageButton
         android:id="@+id/switch_camera"
-        android:layout_width="60dp"
-        android:layout_height="60dp"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
         android:padding="12dp"
         android:scaleType="fitCenter"
         android:contentDescription="@string/switch_to_front_camera"
@@ -39,8 +39,8 @@
 
     <ImageButton
         android:id="@+id/switch_multi_camera"
-        android:layout_width="60dp"
-        android:layout_height="60dp"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
         android:paddingLeft="15dp"
         android:paddingRight="15dp"
         android:paddingTop="12dp"
@@ -57,8 +57,8 @@
 
     <ImageButton
         android:id="@+id/pause_video"
-        android:layout_width="70dp"
-        android:layout_height="70dp"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
         android:padding="10dp"
         android:scaleType="fitCenter"
         android:contentDescription="@string/pause_video"
@@ -70,8 +70,8 @@
 
     <ImageButton
         android:id="@+id/cancel_panorama"
-        android:layout_width="70dp"
-        android:layout_height="70dp"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
         android:padding="10dp"
         android:scaleType="fitCenter"
         android:contentDescription="@string/cancel_panorama"
@@ -84,8 +84,8 @@
     <!-- alpha of 0.5 flags up Google Play prelaunch warning about contrast ratio too low (2.92; should be at least 3)-->
     <ImageButton
         android:id="@+id/switch_video"
-        android:layout_width="60dp"
-        android:layout_height="60dp"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
         android:padding="10dp"
         android:scaleType="fitCenter"
         android:contentDescription="@string/switch_to_video"
@@ -97,8 +97,8 @@
 
     <ImageButton
         android:id="@+id/take_photo_when_video_recording"
-        android:layout_width="70dp"
-        android:layout_height="70dp"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
         android:padding="10dp"
         android:scaleType="fitCenter"
         android:contentDescription="@string/take_photo"
@@ -115,16 +115,16 @@
         android:id="@+id/zoom"
         android:contentDescription="@string/zoom"
         android:layout_width="160dp"
-        android:layout_height="50dp"
-        android:alpha="0.5"
+        android:layout_height="36dp"
+        android:alpha="1.0"
         />
 
     <SeekBar
         android:id="@+id/zoom_seekbar"
         android:contentDescription="@string/zoom"
-        android:layout_width="150dp"
-        android:layout_height="50dp"
-        android:background="@color/seekbar_background"
+        android:layout_width="170dp"
+        android:layout_height="36dp"
+        android:background="@drawable/photon_control_surface"
         />
 
     <!-- n.b., layout_marginLeft set programmatically in DrawPreview -->

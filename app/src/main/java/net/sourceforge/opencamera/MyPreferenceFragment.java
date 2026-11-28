@@ -133,7 +133,7 @@ public class MyPreferenceFragment extends PreferenceFragment implements OnShared
      * middle and last rows without changing any Preference behavior.
      */
     private GradientDrawable createReferenceCardShape(int variant, int color) {
-        float radius = settingsDp(22);
+        float radius = settingsDp(18);
         float topLeft = (variant == 0 || variant == 1) ? radius : 0.0f;
         float topRight = topLeft;
         float bottomLeft = (variant == 0 || variant == 3) ? radius : 0.0f;
@@ -150,9 +150,9 @@ public class MyPreferenceFragment extends PreferenceFragment implements OnShared
     private StateListDrawable createReferenceCardBackground(int variant) {
         StateListDrawable background = new StateListDrawable();
         background.addState(new int[] { android.R.attr.state_pressed },
-                createReferenceCardShape(variant, Color.rgb(41, 41, 41)));
+                createReferenceCardShape(variant, Color.rgb(45, 45, 45)));
         background.addState(new int[] {},
-                createReferenceCardShape(variant, Color.rgb(27, 27, 27)));
+                createReferenceCardShape(variant, Color.rgb(26, 26, 26)));
         return background;
     }
 
@@ -220,11 +220,11 @@ public class MyPreferenceFragment extends PreferenceFragment implements OnShared
                 listView = (ListView)list;
         }
         if( listView != null ) {
-            listView.setBackgroundColor(Color.BLACK);
+            listView.setBackgroundColor(Color.rgb(13, 13, 13));
             listView.setDivider(new ColorDrawable(Color.TRANSPARENT));
             listView.setDividerHeight(0);
             listView.setSelector(new ColorDrawable(Color.TRANSPARENT));
-            listView.setPadding(settingsDp(4), settingsDp(2), settingsDp(4), settingsDp(24));
+            listView.setPadding(settingsDp(8), settingsDp(2), settingsDp(8), settingsDp(24));
             listView.setClipToPadding(false);
             listView.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
             installReferenceCardGrouping(listView);
@@ -232,13 +232,13 @@ public class MyPreferenceFragment extends PreferenceFragment implements OnShared
 
         LinearLayout root = new LinearLayout(getActivity());
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.BLACK);
+        root.setBackgroundColor(Color.rgb(13, 13, 13));
 
         LinearLayout header = new LinearLayout(getActivity());
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(settingsDp(2), 0, settingsDp(16), 0);
-        header.setBackgroundColor(Color.BLACK);
+        header.setBackgroundColor(Color.rgb(13, 13, 13));
 
         TextView back = new TextView(getActivity());
         back.setText("\u2190");
