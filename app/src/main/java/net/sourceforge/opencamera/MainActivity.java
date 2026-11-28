@@ -32,6 +32,10 @@ import android.content.pm.PackageInfo;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.graphics.Matrix;
 import android.graphics.Point;
 import android.graphics.PorterDuff;
@@ -79,6 +83,7 @@ import android.text.Spanned;
 import android.util.Log;
 import android.view.Display;
 import android.view.GestureDetector;
+import android.view.Gravity;
 import android.view.GestureDetector.SimpleOnGestureListener;
 import android.view.KeyEvent;
 import android.view.Menu;
@@ -92,6 +97,11 @@ import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.RelativeLayout;
+import android.widget.TextView;
 import android.widget.ImageButton;
 import android.widget.SeekBar;
 import android.widget.SeekBar.OnSeekBarChangeListener;
@@ -122,6 +132,7 @@ public class MainActivity extends Activity {
     private SpeechControl speechControl;
 
     private Preview preview;
+    private ScreenshotCameraUI screenshotCameraUI;
     private OrientationEventListener orientationEventListener;
     private int large_heap_memory;
     private boolean supports_auto_stabilise;
@@ -296,6 +307,10 @@ public class MainActivity extends Activity {
         settingsManager = new SettingsManager(this);
         mainUI = new MainUI(this);
         manualSeekbars = new ManualSeekbars();
+        SharedPreferences initialCameraPreferences = PreferenceManager.getDefaultSharedPreferences(this);
+        if( !initialCameraPreferences.contains(PreferenceKeys.IsVideoPreferenceKey) ) {
+            initialCameraPreferences.edit().putBoolean(PreferenceKeys.IsVideoPreferenceKey, true).apply();
+        }
         applicationInterface = new MyApplicationInterface(this, savedInstanceState);
         if( MyDebug.LOG )
             Log.d(TAG, "onCreate: time after creating application interface: " + (System.currentTimeMillis() - debug_time));
@@ -348,6 +363,7 @@ public class MainActivity extends Activity {
 
         // set up the camera and its preview
         preview = new Preview(applicationInterface, (this.findViewById(R.id.preview)));
+        screenshotCameraUI = new ScreenshotCameraUI();
         if( MyDebug.LOG )
             Log.d(TAG, "onCreate: time after creating preview: " + (System.currentTimeMillis() - debug_time));
 
@@ -452,6 +468,8 @@ public class MainActivity extends Activity {
 
         // initialise state of on-screen icons
         mainUI.updateOnScreenIcons();
+        if( screenshotCameraUI != null )
+            screenshotCameraUI.enforceLegacyControlsHidden();
 
         // listen for orientation event change
         orientationEventListener = new OrientationEventListener(this) {
@@ -5043,6 +5061,10 @@ public class MainActivity extends Activity {
 
         mainUI.setTakePhotoIcon();
         mainUI.setSwitchCameraContentDescription();
+        if( screenshotCameraUI != null ) {
+            screenshotCameraUI.enforceLegacyControlsHidden();
+            screenshotCameraUI.updateZoomSelection();
+        }
         if( MyDebug.LOG )
             Log.d(TAG, "cameraSetup: time after setting take photo icon: " + (System.currentTimeMillis() - debug_time));
 
@@ -5801,4 +5823,382 @@ public class MainActivity extends Activity {
     public boolean testHasNotification() {
         return has_notification;
     }
+
+    /**
+     * Portrait video-camera UI styled to match the supplied reference screenshot.
+     * The original Open Camera widgets stay in the view hierarchy (invisible) so their
+     * capture, settings, gallery and camera-switch callbacks remain the source of truth.
+     */
+    private class ScreenshotCameraUI extends FrameLayout {
+        private static final int PREVIEW_TOP_DP = 122;
+        private static final int PREVIEW_BOTTOM_DP = 70;
+        private static final int COLOR_TEAL = Color.rgb(0, 205, 198);
+        private final TextView[] zoomLabels = new TextView[3];
+        private final float[] zoomTargets = new float[] {0.5f, 1.0f, 2.0f};
+        private ImageButton microphoneButton;
+
+        ScreenshotCameraUI() {
+            super(MainActivity.this);
+            setBackgroundColor(Color.TRANSPARENT);
+            setClipChildren(false);
+            setClipToPadding(false);
+            setFocusable(false);
+
+            configurePreviewViewport();
+            addPreviewGrid();
+            addTopBar();
+            addBottomBar();
+            addZoomSelector();
+            addVideoBadge();
+            addBottomControls();
+
+            enforceLegacyControlsHidden();
+
+            getViewTreeObserver().addOnGlobalLayoutListener(
+                    new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
+                @Override
+                public void onGlobalLayout() {
+                    enforceLegacyControlsHidden();
+                }
+            });
+
+            MainActivity.this.addContentView(this, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+
+        private int dp(float value) {
+            return (int)(value * getResources().getDisplayMetrics().density + 0.5f);
+        }
+
+        private GradientDrawable roundedBackground(int color, int radiusDp) {
+            GradientDrawable drawable = new GradientDrawable();
+            drawable.setColor(color);
+            drawable.setCornerRadius(dp(radiusDp));
+            return drawable;
+        }
+
+        private void configurePreviewViewport() {
+            View previewView = MainActivity.this.findViewById(R.id.preview);
+            if( previewView != null ) {
+                RelativeLayout.LayoutParams params = new RelativeLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT);
+                params.addRule(RelativeLayout.ALIGN_PARENT_TOP, RelativeLayout.TRUE);
+                params.addRule(RelativeLayout.ALIGN_PARENT_LEFT, RelativeLayout.TRUE);
+                params.setMargins(0, dp(PREVIEW_TOP_DP), 0, dp(PREVIEW_BOTTOM_DP));
+                previewView.setLayoutParams(params);
+            }
+        }
+
+        private void addPreviewGrid() {
+            View grid = new View(MainActivity.this) {
+                private final Paint gridPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                @Override
+                protected void onDraw(Canvas canvas) {
+                    super.onDraw(canvas);
+                    gridPaint.setColor(0x55FFFFFF);
+                    gridPaint.setStrokeWidth(dp(1));
+                    float width = getWidth();
+                    float height = getHeight();
+                    canvas.drawLine(width / 3.0f, 0, width / 3.0f, height, gridPaint);
+                    canvas.drawLine(width * 2.0f / 3.0f, 0, width * 2.0f / 3.0f, height, gridPaint);
+                    canvas.drawLine(0, height / 3.0f, width, height / 3.0f, gridPaint);
+                    canvas.drawLine(0, height * 2.0f / 3.0f, width, height * 2.0f / 3.0f, gridPaint);
+                }
+            };
+            grid.setClickable(false);
+            grid.setFocusable(false);
+            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT);
+            params.setMargins(0, dp(PREVIEW_TOP_DP), 0, dp(PREVIEW_BOTTOM_DP));
+            addView(grid, params);
+        }
+
+        private ImageButton imageButton(int drawable, String description) {
+            ImageButton button = new ImageButton(MainActivity.this);
+            button.setImageResource(drawable);
+            button.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            button.setPadding(dp(9), dp(9), dp(9), dp(9));
+            button.setBackgroundColor(Color.TRANSPARENT);
+            button.setContentDescription(description);
+            button.setFocusable(true);
+            return button;
+        }
+
+        private void addTopBar() {
+            FrameLayout topBar = new FrameLayout(MainActivity.this);
+            topBar.setBackgroundColor(Color.BLACK);
+            FrameLayout.LayoutParams barParams = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(PREVIEW_TOP_DP), Gravity.TOP);
+            addView(topBar, barParams);
+
+            LinearLayout controls = new LinearLayout(MainActivity.this);
+            controls.setOrientation(LinearLayout.HORIZONTAL);
+            controls.setGravity(Gravity.CENTER);
+            controls.setPadding(dp(8), 0, dp(8), 0);
+            FrameLayout.LayoutParams rowParams = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(50), Gravity.TOP);
+            rowParams.topMargin = dp(52);
+            topBar.addView(controls, rowParams);
+
+            ImageButton flash = imageButton(R.drawable.flash_off, "Flash");
+            controls.addView(flash, new LinearLayout.LayoutParams(0, dp(48), 1.0f));
+            flash.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    MainActivity.this.clickedCycleFlash(MainActivity.this.findViewById(R.id.cycle_flash));
+                }
+            });
+
+            ImageButton stabilise = imageButton(R.drawable.auto_stabilise_icon, "Video stabilisation");
+            controls.addView(stabilise, new LinearLayout.LayoutParams(0, dp(48), 1.0f));
+            stabilise.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    MainActivity.this.clickedAutoLevel();
+                }
+            });
+
+            TextView ratio = new TextView(MainActivity.this);
+            ratio.setText("9:16");
+            ratio.setTextColor(Color.WHITE);
+            ratio.setTextSize(12);
+            ratio.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+            ratio.setGravity(Gravity.CENTER);
+            ratio.setIncludeFontPadding(false);
+            GradientDrawable ratioBorder = roundedBackground(Color.TRANSPARENT, 6);
+            ratioBorder.setStroke(dp(2), Color.WHITE);
+            ratio.setBackground(ratioBorder);
+            controls.addView(ratio, new LinearLayout.LayoutParams(dp(40), dp(34)));
+
+            microphoneButton = imageButton(R.drawable.ic_mic_white_48dp, "Toggle recording audio");
+            controls.addView(microphoneButton, new LinearLayout.LayoutParams(0, dp(48), 1.0f));
+            microphoneButton.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(MainActivity.this);
+                    boolean enabled = preferences.getBoolean(PreferenceKeys.RecordAudioPreferenceKey, true);
+                    preferences.edit().putBoolean(PreferenceKeys.RecordAudioPreferenceKey, !enabled).apply();
+                    updateMicrophoneIcon();
+                }
+            });
+            updateMicrophoneIcon();
+
+            TextView quality = new TextView(MainActivity.this);
+            quality.setText("FHD\n30");
+            quality.setTextColor(Color.WHITE);
+            quality.setTextSize(14);
+            quality.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+            quality.setGravity(Gravity.CENTER);
+            quality.setIncludeFontPadding(false);
+            controls.addView(quality, new LinearLayout.LayoutParams(0, dp(48), 1.0f));
+            quality.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    MainActivity.this.clickedSettings(MainActivity.this.findViewById(R.id.settings));
+                }
+            });
+
+            ImageButton settings = imageButton(R.drawable.settings, "Settings");
+            controls.addView(settings, new LinearLayout.LayoutParams(0, dp(48), 1.0f));
+            settings.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    MainActivity.this.clickedSettings(MainActivity.this.findViewById(R.id.settings));
+                }
+            });
+        }
+
+        private void updateMicrophoneIcon() {
+            if( microphoneButton == null )
+                return;
+            SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(MainActivity.this);
+            boolean enabled = preferences.getBoolean(PreferenceKeys.RecordAudioPreferenceKey, true);
+            microphoneButton.setImageResource(enabled ?
+                    R.drawable.ic_mic_white_48dp : R.drawable.ic_mic_off_white_48dp);
+        }
+
+        private void addBottomBar() {
+            View bottomBar = new View(MainActivity.this);
+            bottomBar.setBackgroundColor(Color.BLACK);
+            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(PREVIEW_BOTTOM_DP), Gravity.BOTTOM);
+            addView(bottomBar, params);
+        }
+
+        private void addVideoBadge() {
+            TextView video = new TextView(MainActivity.this);
+            video.setText("VIDEO");
+            video.setTextColor(COLOR_TEAL);
+            video.setTextSize(17);
+            video.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+            video.setGravity(Gravity.CENTER);
+            video.setIncludeFontPadding(false);
+            video.setBackground(roundedBackground(0x77505050, 22));
+            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(98), dp(36),
+                    Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+            params.bottomMargin = dp(200);
+            addView(video, params);
+        }
+
+        private TextView zoomLabel(String text) {
+            TextView label = new TextView(MainActivity.this);
+            label.setText(text);
+            label.setTextColor(Color.WHITE);
+            label.setTextSize(15);
+            label.setGravity(Gravity.CENTER);
+            label.setIncludeFontPadding(false);
+            return label;
+        }
+
+        private void addZoomSelector() {
+            LinearLayout zoomRow = new LinearLayout(MainActivity.this);
+            zoomRow.setOrientation(LinearLayout.HORIZONTAL);
+            zoomRow.setGravity(Gravity.CENTER);
+            zoomRow.setPadding(dp(4), dp(3), dp(4), dp(3));
+            zoomRow.setBackground(roundedBackground(0x66000000, 28));
+
+            ImageButton macro = imageButton(R.drawable.baseline_filter_vintage_white_48, "Macro lens");
+            macro.setPadding(dp(8), dp(8), dp(8), dp(8));
+            zoomRow.addView(macro, new LinearLayout.LayoutParams(dp(42), dp(40)));
+
+            String[] labels = new String[] {"0.5", "1x", "2"};
+            for( int i = 0; i < labels.length; i++ ) {
+                final int index = i;
+                TextView label = zoomLabel(labels[i]);
+                zoomLabels[i] = label;
+                zoomRow.addView(label, new LinearLayout.LayoutParams(dp(i == 1 ? 48 : 45), dp(40)));
+                label.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View view) {
+                        setZoom(zoomTargets[index]);
+                    }
+                });
+            }
+
+            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(46),
+                    Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+            params.bottomMargin = dp(274);
+            addView(zoomRow, params);
+            updateZoomSelection();
+        }
+
+        void updateZoomSelection() {
+            float current = 1.0f;
+            if( MainActivity.this.preview != null && MainActivity.this.preview.supportsZoom() ) {
+                current = MainActivity.this.preview.getZoomRatio();
+            }
+            int selected = 1;
+            float closest = Float.MAX_VALUE;
+            for( int i = 0; i < zoomTargets.length; i++ ) {
+                float distance = Math.abs(current - zoomTargets[i]);
+                if( distance < closest ) {
+                    closest = distance;
+                    selected = i;
+                }
+            }
+            for( int i = 0; i < zoomLabels.length; i++ ) {
+                if( zoomLabels[i] == null )
+                    continue;
+                boolean active = i == selected;
+                zoomLabels[i].setTextColor(active ? COLOR_TEAL : Color.WHITE);
+                zoomLabels[i].setBackground(active ? roundedBackground(0x4430D0C8, 22) : null);
+            }
+        }
+
+        private void setZoom(float targetRatio) {
+            Preview currentPreview = MainActivity.this.getPreview();
+            if( currentPreview != null && currentPreview.supportsZoom() ) {
+                float currentRatio = currentPreview.getZoomRatio();
+                if( currentRatio <= 0.0f )
+                    currentRatio = 1.0f;
+                int zoomFactor = currentPreview.getScaledZoomFactor(targetRatio / currentRatio);
+                currentPreview.zoomTo(zoomFactor);
+                SeekBar seekBar = MainActivity.this.findViewById(R.id.zoom_seekbar);
+                if( seekBar != null )
+                    seekBar.setProgress(currentPreview.getMaxZoom() - zoomFactor);
+            }
+            updateZoomSelection();
+        }
+
+        private ImageButton circularIconButton(int drawable, String description) {
+            ImageButton button = imageButton(drawable, description);
+            button.setBackground(roundedBackground(0x88000000, 30));
+            button.setPadding(dp(12), dp(12), dp(12), dp(12));
+            return button;
+        }
+
+        private void addBottomControls() {
+            ImageButton gallery = circularIconButton(
+                    R.drawable.baseline_photo_library_white_48, "Open gallery");
+            FrameLayout.LayoutParams galleryParams = new FrameLayout.LayoutParams(dp(52), dp(52),
+                    Gravity.BOTTOM | Gravity.LEFT);
+            galleryParams.leftMargin = dp(55);
+            galleryParams.bottomMargin = dp(105);
+            addView(gallery, galleryParams);
+            gallery.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    MainActivity.this.clickedGallery(MainActivity.this.findViewById(R.id.gallery));
+                }
+            });
+
+            ImageButton switchCamera = circularIconButton(
+                    R.drawable.baseline_switch_camera_white_48, "Switch camera");
+            FrameLayout.LayoutParams switchParams = new FrameLayout.LayoutParams(dp(52), dp(52),
+                    Gravity.BOTTOM | Gravity.RIGHT);
+            switchParams.rightMargin = dp(55);
+            switchParams.bottomMargin = dp(105);
+            addView(switchCamera, switchParams);
+            switchCamera.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    MainActivity.this.clickedSwitchCamera(MainActivity.this.findViewById(R.id.switch_camera));
+                }
+            });
+
+            View shutter = new View(MainActivity.this) {
+                private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                @Override
+                protected void onDraw(Canvas canvas) {
+                    super.onDraw(canvas);
+                    float cx = getWidth() / 2.0f;
+                    float cy = getHeight() / 2.0f;
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(dp(5));
+                    paint.setColor(Color.WHITE);
+                    canvas.drawCircle(cx, cy, dp(36), paint);
+                    paint.setStyle(Paint.Style.FILL);
+                    paint.setColor(Color.rgb(220, 48, 43));
+                    canvas.drawCircle(cx, cy, dp(15), paint);
+                }
+            };
+            shutter.setContentDescription("Start or stop video recording");
+            shutter.setFocusable(true);
+            FrameLayout.LayoutParams shutterParams = new FrameLayout.LayoutParams(dp(82), dp(82),
+                    Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+            shutterParams.bottomMargin = dp(90);
+            addView(shutter, shutterParams);
+            shutter.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    MainActivity.this.clickedTakePhoto(MainActivity.this.findViewById(R.id.take_photo));
+                }
+            });
+        }
+
+        void enforceLegacyControlsHidden() {
+            int[] hiddenIds = new int[] {
+                    R.id.take_photo, R.id.switch_camera, R.id.switch_multi_camera,
+                    R.id.pause_video, R.id.cancel_panorama, R.id.switch_video,
+                    R.id.take_photo_when_video_recording, R.id.zoom, R.id.zoom_seekbar,
+                    R.id.focus_seekbar, R.id.focus_bracketing_target_seekbar,
+                    R.id.gallery, R.id.settings, R.id.popup, R.id.exposure,
+                    R.id.exposure_lock, R.id.white_balance_lock, R.id.cycle_raw,
+                    R.id.store_location, R.id.text_stamp, R.id.stamp, R.id.auto_level,
+                    R.id.cycle_flash, R.id.face_detection, R.id.audio_control,
+                    R.id.kraken_icon, R.id.trash, R.id.share, R.id.sliders_container
+            };
+            for( int id : hiddenIds ) {
+                View control = MainActivity.this.findViewById(id);
+                if( control != null && control.getVisibility() != View.INVISIBLE )
+                    control.setVisibility(View.INVISIBLE);
+            }
+        }
+    }
+
 }
