@@ -5932,7 +5932,7 @@ public class MainActivity extends Activity {
             ImageButton button = new ImageButton(MainActivity.this);
             button.setImageResource(drawable);
             button.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-            button.setPadding(dp(9), dp(9), dp(9), dp(9));
+            button.setPadding(dp(14), dp(14), dp(14), dp(14));
             button.setBackgroundColor(Color.TRANSPARENT);
             button.setContentDescription(description);
             button.setFocusable(true);
@@ -5975,14 +5975,14 @@ public class MainActivity extends Activity {
             TextView ratio = new TextView(MainActivity.this);
             ratio.setText("9:16");
             ratio.setTextColor(Color.WHITE);
-            ratio.setTextSize(12);
+            ratio.setTextSize(10);
             ratio.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
             ratio.setGravity(Gravity.CENTER);
             ratio.setIncludeFontPadding(false);
             GradientDrawable ratioBorder = roundedBackground(Color.TRANSPARENT, 6);
             ratioBorder.setStroke(dp(2), Color.WHITE);
             ratio.setBackgroundDrawable(ratioBorder);
-            ratioCell.addView(ratio, new FrameLayout.LayoutParams(dp(40), dp(34), Gravity.CENTER));
+            ratioCell.addView(ratio, new FrameLayout.LayoutParams(dp(24), dp(20), Gravity.CENTER));
             controls.addView(ratioCell, new LinearLayout.LayoutParams(0, dp(48), 1.0f));
 
             microphoneButton = imageButton(R.drawable.ic_mic_white_48dp, "Toggle recording audio");
@@ -6000,10 +6000,11 @@ public class MainActivity extends Activity {
             TextView quality = new TextView(MainActivity.this);
             quality.setText("FHD\n30");
             quality.setTextColor(Color.WHITE);
-            quality.setTextSize(14);
+            quality.setTextSize(11);
             quality.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
             quality.setGravity(Gravity.CENTER);
             quality.setIncludeFontPadding(false);
+            quality.setLineSpacing(-dp(1), 1.0f);
             controls.addView(quality, new LinearLayout.LayoutParams(0, dp(48), 1.0f));
             quality.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View view) {
@@ -6041,14 +6042,14 @@ public class MainActivity extends Activity {
             TextView video = new TextView(MainActivity.this);
             video.setText("VIDEO");
             video.setTextColor(COLOR_TEAL);
-            video.setTextSize(17);
+            video.setTextSize(16);
             video.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
             video.setGravity(Gravity.CENTER);
             video.setIncludeFontPadding(false);
-            video.setBackgroundDrawable(roundedBackground(0x77505050, 22));
-            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(98), dp(36),
+            video.setBackgroundDrawable(roundedBackground(0x77505050, 16));
+            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(94), dp(30),
                     Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-            params.bottomMargin = dp(200);
+            params.bottomMargin = dp(203);
             addView(video, params);
         }
 
@@ -6071,14 +6072,14 @@ public class MainActivity extends Activity {
 
             ImageButton macro = imageButton(R.drawable.baseline_filter_vintage_white_48, "Macro lens");
             macro.setPadding(dp(8), dp(8), dp(8), dp(8));
-            zoomRow.addView(macro, new LinearLayout.LayoutParams(dp(42), dp(40)));
+            zoomRow.addView(macro, new LinearLayout.LayoutParams(dp(42), dp(34)));
 
             String[] labels = new String[] {"0.5", "1x", "2"};
             for( int i = 0; i < labels.length; i++ ) {
                 final int index = i;
                 TextView label = zoomLabel(labels[i]);
                 zoomLabels[i] = label;
-                zoomRow.addView(label, new LinearLayout.LayoutParams(dp(i == 1 ? 48 : 45), dp(40)));
+                zoomRow.addView(label, new LinearLayout.LayoutParams(dp(i == 1 ? 48 : 45), dp(34)));
                 label.setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View view) {
                         setZoom(zoomTargets[index]);
@@ -6087,9 +6088,9 @@ public class MainActivity extends Activity {
             }
 
             FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(46),
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(40),
                     Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-            params.bottomMargin = dp(274);
+            params.bottomMargin = dp(277);
             addView(zoomRow, params);
             updateZoomSelection();
         }
@@ -6175,8 +6176,9 @@ public class MainActivity extends Activity {
                 }
             });
 
-            ImageButton switchCamera = circularIconButton(
+            ImageButton switchCamera = imageButton(
                     R.drawable.baseline_switch_camera_white_48, "Switch camera");
+            switchCamera.setPadding(dp(16), dp(16), dp(16), dp(16));
             FrameLayout.LayoutParams switchParams = new FrameLayout.LayoutParams(dp(52), dp(52),
                     Gravity.BOTTOM | Gravity.RIGHT);
             switchParams.rightMargin = dp(55);
