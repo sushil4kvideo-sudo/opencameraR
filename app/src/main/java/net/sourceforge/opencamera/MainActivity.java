@@ -1944,8 +1944,11 @@ public class MainActivity extends Activity {
         if( MyDebug.LOG )
             Log.d(TAG, "clickedCycleFlash");
 
-        preview.cycleFlash(true, true);
+        // In video mode the torch is the useful on-screen flash mode, so don't skip it.
+        preview.cycleFlash(!preview.isVideo(), true);
         mainUI.updateCycleFlashIcon();
+        if( screenshotCameraUI != null )
+            screenshotCameraUI.updateFlashIcon();
     }
 
     public void clickedFaceDetection(View view) {
