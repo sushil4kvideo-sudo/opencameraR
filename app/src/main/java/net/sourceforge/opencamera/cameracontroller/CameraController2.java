@@ -32,6 +32,7 @@ import android.hardware.camera2.DngCreator;
 import android.hardware.camera2.TotalCaptureResult;
 import android.hardware.camera2.params.Capability;
 import android.hardware.camera2.params.MeteringRectangle;
+import android.hardware.camera2.params.OutputConfiguration;
 import android.hardware.camera2.params.RggbChannelVector;
 import android.hardware.camera2.params.StreamConfigurationMap;
 import android.hardware.camera2.params.TonemapCurve;
@@ -66,6 +67,7 @@ public class CameraController2 extends CameraController {
     private final Context context;
     private CameraDevice camera;
     private final String cameraIdS;
+    private final String physicalCameraIdS;
 
     private final boolean is_oneplus;
     private final boolean is_samsung;
@@ -1847,7 +1849,7 @@ public class CameraController2 extends CameraController {
                         // we should be able to get characteristics at any time, but Google Camera only does so when camera opened - so do so similarly to be safe
                         if( MyDebug.LOG )
                             Log.d(TAG, "try to get camera characteristics");
-                        characteristics = manager.getCameraCharacteristics(cameraIdS);
+                        characteristics = manager.getCameraCharacteristics(physicalCameraIdS != null ? physicalCameraIdS : cameraIdS);
                         if( MyDebug.LOG )
                             Log.d(TAG, "successfully obtained camera characteristics");
                         // now read cached values
@@ -1970,6 +1972,7 @@ public class CameraController2 extends CameraController {
             if( MyDebug.LOG )
                 Log.d(TAG, "get camera id list");
             this.cameraIdS = CameraControllerManager2.getAllCameraIds(manager)[cameraId];
+            this.physicalCameraIdS = CameraControllerManager2.getPhysicalCameraId(manager, cameraId);
             if( MyDebug.LOG )
                 Log.d(TAG, "about to open camera: " + cameraIdS);
             manager.openCamera(cameraIdS, myStateCallback, handler);
@@ -5384,6 +5387,20 @@ public class CameraController2 extends CameraController {
                     myStateCallback,
                     handler);
                 is_video_high_speed = true;
+            }
+            else if( physicalCameraIdS != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ) {
+                // Route each preview/record/capture output to the selected physical lens while
+                // continuing to open and manage its logical parent CameraDevice.
+                List<OutputConfiguration> outputConfigurations = new ArrayList<>();
+                for (Surface outputSurface : surfaces) {
+                    OutputConfiguration outputConfiguration = new OutputConfiguration(outputSurface);
+                    outputConfiguration.setPhysicalCameraId(physicalCameraIdS);
+                    outputConfigurations.add(outputConfiguration);
+                }
+                camera.createCaptureSessionByOutputConfigurations(outputConfigurations,
+                    myStateCallback,
+                    handler);
+                is_video_high_speed = false;
             }
             else {
                 try {
