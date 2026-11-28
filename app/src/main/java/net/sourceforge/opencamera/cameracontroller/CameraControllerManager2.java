@@ -6,12 +6,17 @@ import net.sourceforge.opencamera.R;
 import android.annotation.TargetApi;
 import android.content.Context;
 import android.graphics.Rect;
+import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
 import android.hardware.camera2.CameraMetadata;
 import android.os.Build;
 import android.util.Log;
 import android.util.SizeF;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 
 /** Provides support using Android 5's Camera 2 API
  *  android.hardware.camera2.*.
@@ -26,11 +31,53 @@ public class CameraControllerManager2 extends CameraControllerManager {
         this.context = context;
     }
 
+    /** Cached list of extra (vendor "hidden") back camera ids that are not in CameraManager.getCameraIdList(),
+     *  e.g., the ultra-wide lens on some devices. Probed only once.
+     */
+    private static String [] extra_camera_ids = null;
+
+    /** Returns the official camera ids from CameraManager.getCameraIdList(), followed by any extra back-facing
+     *  camera ids in the range 0..12 that the device doesn't list, but whose characteristics can still be read
+     *  (this is how some phones expose their ultra-wide lens). The official ids always keep their original
+     *  indices, so existing camera index preferences stay valid.
+     */
+    static synchronized String [] getAllCameraIds(CameraManager manager) throws CameraAccessException {
+        String [] official = manager.getCameraIdList();
+        if( extra_camera_ids == null ) {
+            List<String> official_list = Arrays.asList(official);
+            List<String> extras = new ArrayList<>();
+            for(int i=0;i<=12;i++) {
+                String id = String.valueOf(i);
+                if( official_list.contains(id) )
+                    continue;
+                try {
+                    CameraCharacteristics characteristics = manager.getCameraCharacteristics(id);
+                    Integer facing = characteristics.get(CameraCharacteristics.LENS_FACING);
+                    if( facing != null && facing == CameraMetadata.LENS_FACING_BACK ) {
+                        if( MyDebug.LOG )
+                            Log.d(TAG, "found extra hidden back camera id: " + id);
+                        extras.add(id);
+                    }
+                }
+                catch(Throwable e) {
+                    // id doesn't exist or isn't accessible - ignore
+                }
+            }
+            extra_camera_ids = extras.toArray(new String[0]);
+        }
+        if( extra_camera_ids.length == 0 )
+            return official;
+        String [] all = new String[official.length + extra_camera_ids.length];
+        System.arraycopy(official, 0, all, 0, official.length);
+        System.arraycopy(extra_camera_ids, 0, all, official.length, extra_camera_ids.length);
+        return all;
+    }
+
     @Override
     public int getNumberOfCameras() {
         CameraManager manager = (CameraManager)context.getSystemService(Context.CAMERA_SERVICE);
         try {
-            return manager.getCameraIdList().length;
+            return getAllCameraIds(manager).length;
         }
         catch(Throwable e) {
             // in theory we should only get CameraAccessException, but Google Play shows we can get a variety of exceptions
@@ -48,7 +95,7 @@ public class CameraControllerManager2 extends CameraControllerManager {
     public CameraController.Facing getFacing(int cameraId) {
         CameraManager manager = (CameraManager)context.getSystemService(Context.CAMERA_SERVICE);
         try {
-            String cameraIdS = manager.getCameraIdList()[cameraId];
+            String cameraIdS = getAllCameraIds(manager)[cameraId];
             CameraCharacteristics characteristics = manager.getCameraCharacteristics(cameraIdS);
             switch( characteristics.get(CameraCharacteristics.LENS_FACING) ) {
                 case CameraMetadata.LENS_FACING_FRONT:
@@ -77,7 +124,7 @@ public class CameraControllerManager2 extends CameraControllerManager {
         CameraManager manager = (CameraManager)context.getSystemService(Context.CAMERA_SERVICE);
         String description = null;
         try {
-            String cameraIdS = manager.getCameraIdList()[cameraId];
+            String cameraIdS = getAllCameraIds(manager)[cameraId];
             CameraCharacteristics characteristics = manager.getCameraCharacteristics(cameraIdS);
 
             switch( characteristics.get(CameraCharacteristics.LENS_FACING) ) {
@@ -197,7 +244,7 @@ public class CameraControllerManager2 extends CameraControllerManager {
     public boolean allowCamera2Support(int cameraId) {
         CameraManager manager = (CameraManager)context.getSystemService(Context.CAMERA_SERVICE);
         try {
-            String cameraIdS = manager.getCameraIdList()[cameraId];
+            String cameraIdS = getAllCameraIds(manager)[cameraId];
             CameraCharacteristics characteristics = manager.getCameraCharacteristics(cameraIdS);
             //return isHardwareLevelSupported(characteristics, CameraMetadata.INFO_SUPPORTED_HARDWARE_LEVEL_LEGACY);
             return isHardwareLevelSupported(characteristics, CameraMetadata.INFO_SUPPORTED_HARDWARE_LEVEL_LIMITED);
