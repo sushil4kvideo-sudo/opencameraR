@@ -127,8 +127,16 @@ public class MyPreferenceFragment extends PreferenceFragment implements OnShared
     public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
         View preferenceList = super.onCreateView(inflater, container, savedInstanceState);
 
+        ListView listView = null;
         if( preferenceList instanceof ListView ) {
-            ListView listView = (ListView)preferenceList;
+            listView = (ListView)preferenceList;
+        }
+        else if( preferenceList != null ) {
+            View list = preferenceList.findViewById(android.R.id.list);
+            if( list instanceof ListView )
+                listView = (ListView)list;
+        }
+        if( listView != null ) {
             listView.setBackgroundColor(Color.BLACK);
             listView.setDivider(new ColorDrawable(Color.TRANSPARENT));
             listView.setDividerHeight(0);
