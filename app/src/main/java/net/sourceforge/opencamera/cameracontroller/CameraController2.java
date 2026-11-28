@@ -2354,9 +2354,11 @@ public class CameraController2 extends CameraController {
             }
         }
 
-        float min_zoom = characteristics.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE).getLower();
-        float max_zoom = characteristics.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE).getUpper();
-        camera_features.is_zoom_supported = max_zoom > 0.0f;
+        Range<Float> zoom_ratio_range = characteristics.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE);
+        float min_zoom = zoom_ratio_range != null ? zoom_ratio_range.getLower() : 1.0f;
+        float max_zoom = zoom_ratio_range != null ? zoom_ratio_range.getUpper() : 1.0f;
+        camera_features.is_zoom_supported = zoom_ratio_range != null &&
+                min_zoom > 0.0f && max_zoom >= min_zoom && max_zoom > 1.0f;
         if( MyDebug.LOG )
             Log.d(TAG, "min_zoom: " + min_zoom);
             Log.d(TAG, "max_zoom: " + max_zoom);
@@ -2364,7 +2366,7 @@ public class CameraController2 extends CameraController {
             // set 20 steps per 2x factor
             final int steps_per_2x_factor = 20;
             //final double scale_factor = Math.pow(2.0, 1.0/(double)steps_per_2x_factor);
-            int n_steps =(int)( (steps_per_2x_factor * Math.log(max_zoom / min_zoom + 1.0e-11)) / Math.log(2.0));
+            int n_steps = Math.max(2, (int)((steps_per_2x_factor * Math.log(max_zoom / min_zoom + 1.0e-11)) / Math.log(2.0)));
             final double scale_factor = Math.pow(max_zoom / min_zoom, 1.0/(double)n_steps);
             if( MyDebug.LOG ) {
                 Log.d(TAG, "n_steps: " + n_steps);
@@ -4323,7 +4325,7 @@ public class CameraController2 extends CameraController {
                 Log.d(TAG, "zoom not supported");
             return;
         }
-        if( value < 0 || value > zoom_ratios.size() ) {
+        if( value < 0 || value >= zoom_ratios.size() ) {
             if( MyDebug.LOG )
                 Log.e(TAG, "invalid zoom value" + value);
             throw new RuntimeException(); // throw as RuntimeException, as this is a programming error
